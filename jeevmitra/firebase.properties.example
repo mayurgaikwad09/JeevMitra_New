@@ -1,0 +1,8 @@
+# Local Firebase configuration for JeevMitra.
+# Copy this file to firebase.properties (ignored by Git) and fill in your values.
+firebase.api.key=YOUR_FIREBASE_WEB_API_KEY
+firebase.auth.domain=YOUR_PROJECT_ID.firebaseapp.com
+firebase.project.id=YOUR_PROJECT_ID
+firebase.storage.bucket=YOUR_PROJECT_ID.firebasestorage.app
+firebase.messaging.sender.id=YOUR_MESSAGING_SENDER_ID
+firebase.app.id=YOUR_APP_ID
