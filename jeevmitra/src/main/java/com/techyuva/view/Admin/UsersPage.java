@@ -1,6 +1,11 @@
-
 package com.techyuva.view.Admin;
 
+import com.techyuva.Services.FirebaseAuthService;
+import com.techyuva.Services.SessionManager;
+import com.techyuva.dao.admindao.AdminDashboardDao;
+import com.techyuva.model.UserProfile;
+
+import javafx.application.Platform;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -12,688 +17,372 @@ import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
+import javafx.stage.FileChooser;
 
+import java.io.File;
+import java.io.PrintWriter;
+import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 
+/**
+ * Admin User Management page backed by real Cloud Firestore users collection.
+ */
 public class UsersPage extends VBox {
 
     private final String green = "#075747";
     private final String darkGreen = "#034638";
     private final String background = "#F4FAF8";
 
-    private final ObservableList<User> users =
-            FXCollections.observableArrayList();
-
-    private final FilteredList<User> filteredUsers =
-            new FilteredList<>(users, user -> true);
-
-    private final TableView<User> table = new TableView<>();
+    private final AdminDashboardDao dao = new AdminDashboardDao();
+    private final ObservableList<UserProfile> users = FXCollections.observableArrayList();
+    private final FilteredList<UserProfile> filteredUsers = new FilteredList<>(users, u -> true);
+    private final TableView<UserProfile> table = new TableView<>();
 
     private final Label totalValue = new Label("0");
     private final Label activeValue = new Label("0");
     private final Label blockedValue = new Label("0");
+    private final Label syncStatus = new Label("Loading registered users from Firebase...");
 
-    private TextField searchField;
-    private ComboBox<String> statusFilter;
+    private final TextField searchField = new TextField();
+    private final ComboBox<String> statusFilter = new ComboBox<>();
+    private final ComboBox<String> roleFilter = new ComboBox<>();
 
     public UsersPage(Runnable backAction) {
-
-        setSpacing(20);
-        setPadding(new Insets(30));
+        setSpacing(16);
+        setPadding(new Insets(22, 26, 26, 26));
         setFillWidth(true);
-        setStyle("-fx-background-color: " + background + ";");
+        setStyle("-fx-background-color: " + AdminUiStyle.LIGHT_BG + ";");
 
-        // Sample users
-        users.addAll(
-            new User("JM001", "Rahul Sharma",
-                "rahul@gmail.com", "9876543210", "Active"),
-            new User("JM002", "Priya Patil",
-                "priya@gmail.com", "9876543211", "Active"),
-            new User("JM003", "Amit Verma",
-                "amit@gmail.com", "9876543212", "Blocked"),
-            new User("JM004", "Sneha Joshi",
-                "sneha@gmail.com", "9876543213", "Active"),
-            new User("JM005", "Rohan Deshmukh",
-                "rohan@gmail.com", "9876543214", "Active")
-        );
+        // Back button removed per redesign requirements (sidebar navigation unchanged)
+        Label heading = new Label("Users");
+        heading.setStyle("-fx-font-size:27px;-fx-font-weight:bold;-fx-text-fill:" + AdminUiStyle.DEEP_TEAL + ";");
+        Label subtitle = new Label("Manage registered users loaded live from Firebase Firestore.");
+        subtitle.setStyle("-fx-font-size:13px;-fx-text-fill:" + AdminUiStyle.MUTED_TEXT + ";");
+        VBox headerCard = new VBox(4, heading, subtitle);
+        headerCard.setPadding(new Insets(18, 22, 18, 22));
+        AdminUiStyle.styleWhiteCard(headerCard);
 
-        // Back button
-        Button backButton = new Button("← Back to Admin Dashboard");
-        styleButton(backButton, green);
-        backButton.setOnAction(e -> backAction.run());
-
-        Label heading = makeLabel("Users", 30, green, true);
-        Label subtitle = makeLabel(
-            "Manage registered users in JeevMitra.",
-            14, "#607D79", false
-        );
-
-        // Statistics
-        HBox stats = new HBox(15);
-        stats.getChildren().addAll(
-            createCard("Total Users", totalValue),
-            createCard("Active Users", activeValue),
-            createCard("Blocked Users", blockedValue)
-        );
-
-        for (javafx.scene.Node node : stats.getChildren()) {
-            HBox.setHgrow(node, Priority.ALWAYS);
+        GridPane stats = new GridPane();
+        stats.setHgap(14);
+        stats.setMaxWidth(Double.MAX_VALUE);
+        for (int i = 0; i < 3; i++) {
+            ColumnConstraints cc = new ColumnConstraints();
+            cc.setPercentWidth(33.3333);
+            cc.setHgrow(Priority.ALWAYS);
+            stats.getColumnConstraints().add(cc);
         }
+        VBox cTotal = AdminUiStyle.statCard("Total Users", totalValue, "#0F766E", null);
+        VBox cActive = AdminUiStyle.statCard("Active Users", activeValue, "#16A34A", null);
+        VBox cBlocked = AdminUiStyle.statCard("Blocked / Inactive", blockedValue, "#E76F51", null);
+        stats.add(cTotal, 0, 0);
+        stats.add(cActive, 1, 0);
+        stats.add(cBlocked, 2, 0);
+        GridPane.setHgrow(cTotal, Priority.ALWAYS);
+        GridPane.setHgrow(cActive, Priority.ALWAYS);
+        GridPane.setHgrow(cBlocked, Priority.ALWAYS);
 
-        // Search
-        searchField = new TextField();
-        searchField.setPromptText("Search by name, email, phone or ID...");
-        searchField.setPrefHeight(40);
+        searchField.setPromptText("Search by name, email, phone, role, or UID...");
+        AdminUiStyle.styleInput(searchField);
+        searchField.textProperty().addListener((obs, o, n) -> applyFilters());
 
-        statusFilter = new ComboBox<>();
-        statusFilter.getItems().addAll(
-            "All Users", "Active", "Blocked"
-        );
-        statusFilter.setValue("All Users");
-        statusFilter.setPrefHeight(40);
+        statusFilter.getItems().addAll("All Status", "Active", "Blocked");
+        statusFilter.setValue("All Status");
+        statusFilter.setPrefWidth(132);
+        AdminUiStyle.styleInput(statusFilter);
+        statusFilter.setOnAction(e -> applyFilters());
 
-        // Action buttons
-        Button addButton = new Button("+ Add User");
-        styleButton(addButton, green);
-        addButton.setOnAction(e -> addUser());
+        roleFilter.getItems().addAll("All Roles", "USER", "DOCTOR", "RESCUE", "ADMIN");
+        roleFilter.setValue("All Roles");
+        roleFilter.setPrefWidth(128);
+        AdminUiStyle.styleInput(roleFilter);
+        roleFilter.setOnAction(e -> applyFilters());
+
+        Button refreshButton = new Button("↻ Refresh");
+        AdminUiStyle.stylePrimaryButton(refreshButton, AdminUiStyle.PRIMARY_TEAL, AdminUiStyle.DEEP_TEAL);
+        refreshButton.setOnAction(e -> loadUsersFromFirebase());
 
         Button exportButton = new Button("Export CSV");
-        styleButton(exportButton, "#2876C7");
+        AdminUiStyle.stylePrimaryButton(exportButton, AdminUiStyle.SLATE_BLUE, AdminUiStyle.DEEP_TEAL);
         exportButton.setOnAction(e -> exportUsers());
 
-        HBox searchRow = new HBox(10,
-            searchField, statusFilter, addButton, exportButton
-        );
+        HBox searchRow = new HBox(10, searchField, roleFilter, statusFilter, refreshButton, exportButton);
         searchRow.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(searchField, Priority.ALWAYS);
 
-        // Table
+        VBox filterCard = new VBox(searchRow);
+        filterCard.setPadding(new Insets(14, 18, 14, 18));
+        AdminUiStyle.styleWhiteCard(filterCard);
+
+        syncStatus.setStyle("-fx-font-size:12px;-fx-font-weight:bold;-fx-text-fill:" + AdminUiStyle.MUTED_TEXT + ";");
+
         configureTable();
         table.setItems(filteredUsers);
-        table.setColumnResizePolicy(
-            TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN
-        );
-        table.setPrefHeight(400);
+        table.setColumnResizePolicy(TableView.UNCONSTRAINED_RESIZE_POLICY);
+        table.setMinWidth(0);
+        table.setMaxWidth(Double.MAX_VALUE);
+        table.setPrefHeight(430);
         table.setMinHeight(300);
-        table.setPlaceholder(new Label("No users found."));
+        table.setPlaceholder(new Label("No users found in Firebase."));
+        AdminUiStyle.installTableDesign(table, 48);
 
-        Label tableHeading =
-            makeLabel("Registered Users", 20, green, true);
+        Label tableTitle = new Label("Registered Users");
+        tableTitle.setStyle("-fx-font-size:18px;-fx-font-weight:bold;-fx-text-fill:" + AdminUiStyle.DEEP_TEAL + ";");
+        HBox tableHdr = new HBox(12, tableTitle, new Region(), syncStatus);
+        HBox.setHgrow(tableHdr.getChildren().get(1), Priority.ALWAYS);
+        tableHdr.setAlignment(Pos.CENTER_LEFT);
 
-        Label tableSubtitle = makeLabel(
-            "View, add, edit or manage user accounts.",
-            13, "#607D79", false
-        );
+        VBox tableCard = new VBox(12, tableHdr, table);
+        tableCard.setMinWidth(0);
+        tableCard.setMaxWidth(Double.MAX_VALUE);
+        tableCard.setPadding(new Insets(18, 20, 18, 20));
+        AdminUiStyle.styleWhiteCard(tableCard);
+        VBox.setVgrow(table, Priority.ALWAYS);
 
-        VBox tableCard = new VBox(
-            12, tableHeading, tableSubtitle, table
-        );
-        tableCard.setPadding(new Insets(20));
-        tableCard.setStyle(
-            "-fx-background-color: white;" +
-            "-fx-background-radius: 14;" +
-            "-fx-border-color: #E1ECE7;" +
-            "-fx-border-radius: 14;"
-        );
-
-        searchField.textProperty().addListener(
-            (obs, oldValue, newValue) -> applyFilters()
-        );
-
-        statusFilter.setOnAction(e -> applyFilters());
-
-        updateStatistics();
-
-        getChildren().addAll(
-            backButton, heading, subtitle, stats,
-            searchRow, tableCard
-        );
-
+        getChildren().addAll(headerCard, stats, filterCard, tableCard);
         VBox.setVgrow(tableCard, Priority.ALWAYS);
+
+        loadUsersFromFirebase();
+    }
+
+    private void loadUsersFromFirebase() {
+        String idToken = SessionManager.getInstance().getIdToken();
+        syncStatus.setText("Loading users from Firebase...");
+        dao.fetchAllUsers(idToken).whenComplete((list, err) -> Platform.runLater(() -> {
+            if (err != null) {
+                syncStatus.setText("Error loading users: " + FirebaseAuthService.extractUserMessage(err));
+                return;
+            }
+            users.setAll(list);
+            updateStatistics(list);
+            applyFilters();
+            syncStatus.setText("Loaded " + list.size() + " registered account(s) from Firebase.");
+        }));
     }
 
     private void configureTable() {
+        TableColumn<UserProfile, String> idCol = new TableColumn<>("UID");
+        idCol.setCellValueFactory(d -> new SimpleStringProperty(safe(d.getValue().getUid())));
+        idCol.setPrefWidth(138);
+        idCol.setMinWidth(115);
 
-        TableColumn<User, String> idCol =
-            new TableColumn<>("User ID");
-        idCol.setCellValueFactory(
-            d -> d.getValue().idProperty()
-        );
+        TableColumn<UserProfile, String> nameCol = new TableColumn<>("Name");
+        nameCol.setCellValueFactory(d -> new SimpleStringProperty(safe(d.getValue().getDisplayName())));
+        nameCol.setPrefWidth(142);
+        nameCol.setMinWidth(115);
 
-        TableColumn<User, String> nameCol =
-            new TableColumn<>("Name");
-        nameCol.setCellValueFactory(
-            d -> d.getValue().nameProperty()
-        );
-
-        TableColumn<User, String> emailCol =
-            new TableColumn<>("Email");
-        emailCol.setCellValueFactory(
-            d -> d.getValue().emailProperty()
-        );
-
-        TableColumn<User, String> phoneCol =
-            new TableColumn<>("Phone");
-        phoneCol.setCellValueFactory(
-            d -> d.getValue().phoneProperty()
-        );
-
-        TableColumn<User, String> statusCol =
-            new TableColumn<>("Status");
-        statusCol.setCellValueFactory(
-            d -> d.getValue().statusProperty()
-        );
-
-        statusCol.setCellFactory(col ->
-            new TableCell<User, String>() {
-                @Override
-                protected void updateItem(String status, boolean empty) {
-                    super.updateItem(status, empty);
-
-                    if (empty || status == null) {
-                        setText(null);
-                        setStyle("");
-                    } else {
-                        setText(status);
-                        setStyle(status.equals("Active")
-                            ? "-fx-text-fill: #16804A; -fx-font-weight: bold;"
-                            : "-fx-text-fill: #C25B48; -fx-font-weight: bold;"
-                        );
-                    }
-                }
-            }
-        );
-
-        TableColumn<User, Void> actionsCol =
-            new TableColumn<>("Actions");
-
-        actionsCol.setCellFactory(col ->
-            new TableCell<User, Void>() {
-
-                private final Button viewButton = new Button("View");
-                private final Button editButton = new Button("Edit");
-                private final Button statusButton = new Button();
-                private final Button deleteButton = new Button("Delete");
-
-                private final HBox buttons = new HBox(
-                    5, viewButton, editButton, statusButton, deleteButton
-                );
-
-                {
-                    styleButton(viewButton, "#2876C7");
-                    styleButton(editButton, green);
-                    styleButton(statusButton, "#B7791F");
-                    styleButton(deleteButton, "#B93838");
-
-                    viewButton.setOnAction(e -> {
-                        User user = getCurrentUser();
-                        if (user != null) showDetails(user);
-                    });
-
-                    editButton.setOnAction(e -> {
-                        User user = getCurrentUser();
-                        if (user != null) editUser(user);
-                    });
-
-                    statusButton.setOnAction(e -> {
-                        User user = getCurrentUser();
-                        if (user != null) changeStatus(user);
-                    });
-
-                    deleteButton.setOnAction(e -> {
-                        User user = getCurrentUser();
-                        if (user != null) deleteUser(user);
-                    });
-                }
-
-                private User getCurrentUser() {
-                    if (getIndex() < 0 ||
-                        getIndex() >= getTableView().getItems().size()) {
-                        return null;
-                    }
-                    return getTableView().getItems().get(getIndex());
-                }
-
-                @Override
-                protected void updateItem(Void item, boolean empty) {
-                    super.updateItem(item, empty);
-
-                    User user = empty ? null : getCurrentUser();
-
-                    if (user == null) {
-                        setGraphic(null);
-                    } else {
-                        statusButton.setText(
-                            user.getStatus().equals("Active")
-                                ? "Block" : "Unblock"
-                        );
-                        setGraphic(buttons);
-                    }
-                }
-            }
-        );
-
-        idCol.setMinWidth(75);
-        nameCol.setMinWidth(110);
+        TableColumn<UserProfile, String> emailCol = new TableColumn<>("Email");
+        emailCol.setCellValueFactory(d -> new SimpleStringProperty(safe(d.getValue().getEmail())));
+        emailCol.setPrefWidth(190);
         emailCol.setMinWidth(150);
-        phoneCol.setMinWidth(105);
-        statusCol.setMinWidth(80);
-        actionsCol.setMinWidth(290);
 
-        table.getColumns().addAll(
-            idCol, nameCol, emailCol, phoneCol, statusCol, actionsCol
-        );
-    }
+        TableColumn<UserProfile, String> phoneCol = new TableColumn<>("Phone");
+        phoneCol.setCellValueFactory(d -> new SimpleStringProperty(safe(d.getValue().getMobileNumber())));
+        phoneCol.setPrefWidth(112);
+        phoneCol.setMinWidth(100);
 
-    private void addUser() {
-
-        Dialog<User> dialog = new Dialog<>();
-        dialog.setTitle("Add New User");
-        dialog.setHeaderText("Enter the user's details");
-
-        ButtonType saveType = new ButtonType(
-            "Add User", ButtonBar.ButtonData.OK_DONE
-        );
-        dialog.getDialogPane().getButtonTypes().addAll(
-            saveType, ButtonType.CANCEL
-        );
-
-        TextField name = new TextField();
-        name.setPromptText("Full name");
-
-        TextField email = new TextField();
-        email.setPromptText("Email address");
-
-        TextField phone = new TextField();
-        phone.setPromptText("10-digit phone number");
-
-        VBox form = new VBox(12,
-            new Label("Full Name"), name,
-            new Label("Email"), email,
-            new Label("Phone"), phone
-        );
-        form.setPadding(new Insets(15));
-        dialog.getDialogPane().setContent(form);
-
-        dialog.setResultConverter(button -> {
-            if (button == saveType) {
-                String n = name.getText().trim();
-                String em = email.getText().trim();
-                String ph = phone.getText().trim();
-
-                if (n.isEmpty() || em.isEmpty() || ph.isEmpty()) {
-                    showMessage("Please fill in all fields.");
-                    return null;
+        TableColumn<UserProfile, String> roleCol = new TableColumn<>("Role");
+        roleCol.setCellValueFactory(d -> new SimpleStringProperty(safe(d.getValue().getRole())));
+        roleCol.setPrefWidth(102);
+        roleCol.setMinWidth(90);
+        roleCol.setCellFactory(col -> new TableCell<>() {
+            @Override
+            protected void updateItem(String role, boolean empty) {
+                super.updateItem(role, empty);
+                if (empty || role == null || role.isBlank()) {
+                    setText(null);
+                    setGraphic(null);
+                } else {
+                    String up = role.trim().toUpperCase(Locale.ROOT);
+                    String[] c = switch (up) {
+                        case "ADMIN" -> new String[]{"#0F4C5C", "#FFFFFF"};
+                        case "DOCTOR" -> new String[]{"#DBEAFE", "#1D4ED8"};
+                        case "RESCUE" -> new String[]{"#CCFBF1", "#0F766E"};
+                        default -> new String[]{"#F1F5F9", "#334155"};
+                    };
+                    setText(null);
+                    setGraphic(AdminUiStyle.pillBadge(up, c[0], c[1]));
+                    setAlignment(Pos.CENTER_LEFT);
                 }
-
-                if (!em.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
-                    showMessage("Enter a valid email address.");
-                    return null;
-                }
-
-                if (!ph.matches("\\d{10}")) {
-                    showMessage("Phone number must contain 10 digits.");
-                    return null;
-                }
-
-                boolean duplicate = users.stream().anyMatch(u ->
-                    u.getEmail().equalsIgnoreCase(em) ||
-                    u.getPhone().equals(ph)
-                );
-
-                if (duplicate) {
-                    showMessage("This email or phone number already exists.");
-                    return null;
-                }
-
-                return new User(
-                    nextUserId(), n, em, ph, "Active"
-                );
-            }
-            return null;
-        });
-
-        Optional<User> result = dialog.showAndWait();
-        result.ifPresent(user -> {
-            users.add(user);
-            applyFilters();
-            updateStatistics();
-            table.refresh();
-        });
-    }
-
-    private void editUser(User user) {
-
-        Dialog<User> dialog = new Dialog<>();
-        dialog.setTitle("Edit User");
-        dialog.setHeaderText("Update " + user.getName());
-
-        ButtonType saveType = new ButtonType(
-            "Save Changes", ButtonBar.ButtonData.OK_DONE
-        );
-        dialog.getDialogPane().getButtonTypes().addAll(
-            saveType, ButtonType.CANCEL
-        );
-
-        TextField name = new TextField(user.getName());
-        TextField email = new TextField(user.getEmail());
-        TextField phone = new TextField(user.getPhone());
-
-        VBox form = new VBox(12,
-            new Label("Full Name"), name,
-            new Label("Email"), email,
-            new Label("Phone"), phone
-        );
-        form.setPadding(new Insets(15));
-        dialog.getDialogPane().setContent(form);
-
-        dialog.setResultConverter(button -> {
-            if (button == saveType) {
-                String n = name.getText().trim();
-                String em = email.getText().trim();
-                String ph = phone.getText().trim();
-
-                if (n.isEmpty() || em.isEmpty() || ph.isEmpty()) {
-                    showMessage("Please fill in all fields.");
-                    return null;
-                }
-
-                if (!em.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
-                    showMessage("Enter a valid email address.");
-                    return null;
-                }
-
-                if (!ph.matches("\\d{10}")) {
-                    showMessage("Phone number must contain 10 digits.");
-                    return null;
-                }
-
-                boolean duplicate = users.stream().anyMatch(u ->
-                    u != user &&
-                    (u.getEmail().equalsIgnoreCase(em) ||
-                     u.getPhone().equals(ph))
-                );
-
-                if (duplicate) {
-                    showMessage("Another user already has this email or phone.");
-                    return null;
-                }
-
-                user.setName(n);
-                user.setEmail(em);
-                user.setPhone(ph);
-                return user;
-            }
-            return null;
-        });
-
-        dialog.showAndWait().ifPresent(updated -> {
-            applyFilters();
-            updateStatistics();
-            table.refresh();
-        });
-    }
-
-    private void deleteUser(User user) {
-
-        Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION);
-        confirmation.setTitle("Delete User");
-        confirmation.setHeaderText("Delete " + user.getName() + "?");
-        confirmation.setContentText(
-            "This will remove the user from the current list."
-        );
-
-        confirmation.showAndWait().ifPresent(result -> {
-            if (result == ButtonType.OK) {
-                users.remove(user);
-                applyFilters();
-                updateStatistics();
             }
         });
-    }
 
-    private void changeStatus(User user) {
-
-        boolean blocking = user.getStatus().equals("Active");
-
-        Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION);
-        confirmation.setTitle("Confirm Action");
-        confirmation.setHeaderText(
-            (blocking ? "Block " : "Unblock ") + user.getName() + "?"
-        );
-        confirmation.setContentText(
-            blocking
-                ? "Do you want to block this user?"
-                : "Do you want to unblock this user?"
-        );
-
-        confirmation.showAndWait().ifPresent(result -> {
-            if (result == ButtonType.OK) {
-                user.setStatus(blocking ? "Blocked" : "Active");
-                applyFilters();
-                updateStatistics();
-                table.refresh();
+        TableColumn<UserProfile, String> statusCol = new TableColumn<>("Status");
+        statusCol.setCellValueFactory(d -> new SimpleStringProperty(displayStatus(d.getValue())));
+        statusCol.setPrefWidth(100);
+        statusCol.setMinWidth(90);
+        statusCol.setCellFactory(col -> new TableCell<>() {
+            @Override
+            protected void updateItem(String status, boolean empty) {
+                super.updateItem(status, empty);
+                if (empty || status == null) {
+                    setText(null);
+                    setGraphic(null);
+                } else {
+                    boolean active = "Active".equalsIgnoreCase(status);
+                    setText(null);
+                    setGraphic(AdminUiStyle.pillBadge(status,
+                            active ? "#DCFCE7" : "#FEE2E2",
+                            active ? "#166534" : "#991B1B"));
+                    setAlignment(Pos.CENTER_LEFT);
+                }
             }
         });
-    }
 
-    private void showDetails(User user) {
-
-        Alert alert = new Alert(Alert.AlertType.INFORMATION);
-        alert.setTitle("User Profile");
-        alert.setHeaderText(user.getName());
-
-        alert.setContentText(
-            "User ID: " + user.getId() +
-            "\nName: " + user.getName() +
-            "\nEmail: " + user.getEmail() +
-            "\nPhone: " + user.getPhone() +
-            "\nStatus: " + user.getStatus()
-        );
-
-        alert.showAndWait();
-    }
-
-    private void applyFilters() {
-
-        String query = searchField.getText() == null
-            ? "" : searchField.getText().trim().toLowerCase(Locale.ROOT);
-
-        String status = statusFilter.getValue();
-
-        filteredUsers.setPredicate(user -> {
-            boolean matchesSearch =
-                user.getId().toLowerCase(Locale.ROOT).contains(query) ||
-                user.getName().toLowerCase(Locale.ROOT).contains(query) ||
-                user.getEmail().toLowerCase(Locale.ROOT).contains(query) ||
-                user.getPhone().contains(query);
-
-            boolean matchesStatus =
-                status == null || status.equals("All Users") ||
-                user.getStatus().equals(status);
-
-            return matchesSearch && matchesStatus;
-        });
-    }
-
-    private void updateStatistics() {
-
-        totalValue.setText(String.valueOf(users.size()));
-
-        activeValue.setText(String.valueOf(
-            users.stream()
-                .filter(u -> u.getStatus().equals("Active"))
-                .count()
-        ));
-
-        blockedValue.setText(String.valueOf(
-            users.stream()
-                .filter(u -> u.getStatus().equals("Blocked"))
-                .count()
-        ));
-    }
-
-    private String nextUserId() {
-        int max = 0;
-
-        for (User user : users) {
-            try {
-                max = Math.max(max,
-                    Integer.parseInt(user.getId().substring(2)));
-            } catch (Exception ignored) {
-                // Ignore IDs that do not follow the JM number format.
+        TableColumn<UserProfile, Void> actionsCol = new TableColumn<>("Actions");
+        actionsCol.setPrefWidth(168);
+        actionsCol.setMinWidth(158);
+        actionsCol.setCellFactory(col -> new TableCell<>() {
+            private final Button viewBtn = new Button("View");
+            private final Button toggleBtn = new Button("Block");
+            private final HBox box = new HBox(6, viewBtn, toggleBtn);
+            {
+                AdminUiStyle.styleRowButton(viewBtn, AdminUiStyle.ACCENT_BLUE);
+                box.setAlignment(Pos.CENTER_LEFT);
+                viewBtn.setOnAction(e -> {
+                    UserProfile u = current();
+                    if (u != null) showDetails(u);
+                });
+                toggleBtn.setOnAction(e -> {
+                    UserProfile u = current();
+                    if (u != null) toggleStatus(u);
+                });
             }
-        }
+            private UserProfile current() {
+                int i = getIndex();
+                return (i >= 0 && i < getTableView().getItems().size()) ? getTableView().getItems().get(i) : null;
+            }
+            @Override
+            protected void updateItem(Void item, boolean empty) {
+                super.updateItem(item, empty);
+                UserProfile u = empty ? null : current();
+                if (u == null) { setGraphic(null); return; }
+                boolean isActive = isActiveUser(u);
+                toggleBtn.setText(isActive ? "Block" : "Activate");
+                AdminUiStyle.styleRowButton(toggleBtn, isActive ? "#F59E0B" : "#16A34A");
+                toggleBtn.setDisable("ADMIN".equalsIgnoreCase(u.getRole()));
+                setGraphic(box);
+            }
+        });
 
-        return String.format("JM%03d", max + 1);
+        table.getColumns().setAll(idCol, nameCol, emailCol, phoneCol, roleCol, statusCol, actionsCol);
+    }
+
+    private void showDetails(UserProfile u) {
+        Alert d = new Alert(Alert.AlertType.INFORMATION);
+        d.setTitle("User Details");
+        d.setHeaderText(safe(u.getDisplayName()) + " (" + safe(u.getRole()) + ")");
+        d.setContentText(
+                "UID: " + safe(u.getUid())
+                + "\nEmail: " + safe(u.getEmail())
+                + "\nPhone: " + safe(u.getMobileNumber())
+                + "\nAddress: " + safe(u.getAddress())
+                + "\nStatus: " + displayStatus(u)
+                + "\nRole: " + safe(u.getRole()));
+        d.showAndWait();
+    }
+
+    private void toggleStatus(UserProfile u) {
+        boolean active = isActiveUser(u);
+        String nextStatus = active ? "blocked" : "active";
+        syncStatus.setText("Updating account status for " + safe(u.getDisplayName()) + "...");
+        dao.updateUserStatus(u.getUid(), nextStatus, SessionManager.getInstance().getIdToken())
+                .whenComplete((v, err) -> Platform.runLater(() -> {
+                    if (err != null) {
+                        Alert a = new Alert(Alert.AlertType.ERROR, FirebaseAuthService.extractUserMessage(err));
+                        a.setHeaderText("Status Update Failed");
+                        a.showAndWait();
+                        return;
+                    }
+                    loadUsersFromFirebase();
+                }));
     }
 
     private void exportUsers() {
-
-        javafx.stage.FileChooser chooser =
-            new javafx.stage.FileChooser();
-
-        chooser.setTitle("Export Users");
-        chooser.setInitialFileName("JeevMitra_Users.csv");
-        chooser.getExtensionFilters().add(
-            new javafx.stage.FileChooser.ExtensionFilter(
-                "CSV Files", "*.csv"
-            )
-        );
-
-        java.io.File file = chooser.showSaveDialog(
-            getScene() == null ? null : getScene().getWindow()
-        );
-
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Export Users CSV");
+        chooser.setInitialFileName("jeevmitra-users.csv");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV Files", "*.csv"));
+        File file = chooser.showSaveDialog(getScene() != null ? getScene().getWindow() : null);
         if (file == null) return;
-
-        try (java.io.PrintWriter writer =
-                 new java.io.PrintWriter(file, "UTF-8")) {
-
-            writer.println("User ID,Name,Email,Phone,Status");
-
-            for (User user : users) {
-                writer.println(
-                    csv(user.getId()) + "," +
-                    csv(user.getName()) + "," +
-                    csv(user.getEmail()) + "," +
-                    csv(user.getPhone()) + "," +
-                    csv(user.getStatus())
-                );
+        try (PrintWriter pw = new PrintWriter(file)) {
+            pw.println("UID,Name,Email,Phone,Role,Status");
+            for (UserProfile u : filteredUsers) {
+                pw.printf("\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\"%n",
+                        safe(u.getUid()), safe(u.getDisplayName()), safe(u.getEmail()),
+                        safe(u.getMobileNumber()), safe(u.getRole()), displayStatus(u));
             }
-
-            showMessage("Users exported successfully.");
-
+            syncStatus.setText("Exported " + filteredUsers.size() + " user(s) to " + file.getName());
         } catch (Exception ex) {
-            showMessage("Could not export the file: " + ex.getMessage());
+            syncStatus.setText("Export failed: " + ex.getMessage());
         }
     }
 
-    private String csv(String value) {
-        return "\"" + value.replace("\"", "\"\"") + "\"";
+    private void applyFilters() {
+        String q = searchField.getText() == null ? "" : searchField.getText().trim().toLowerCase(Locale.ROOT);
+        String sf = statusFilter.getValue();
+        String rf = roleFilter.getValue();
+        filteredUsers.setPredicate(u -> {
+            if (rf != null && !"All Roles".equals(rf) && !rf.equalsIgnoreCase(safe(u.getRole()))) {
+                return false;
+            }
+            if ("Active".equals(sf) && !isActiveUser(u)) return false;
+            if ("Blocked".equals(sf) && isActiveUser(u)) return false;
+            if (q.isEmpty()) return true;
+            return safe(u.getUid()).toLowerCase(Locale.ROOT).contains(q)
+                    || safe(u.getDisplayName()).toLowerCase(Locale.ROOT).contains(q)
+                    || safe(u.getEmail()).toLowerCase(Locale.ROOT).contains(q)
+                    || safe(u.getMobileNumber()).toLowerCase(Locale.ROOT).contains(q)
+                    || safe(u.getRole()).toLowerCase(Locale.ROOT).contains(q);
+        });
     }
 
-    private VBox createCard(String title, Label value) {
+    private void updateStatistics(List<UserProfile> list) {
+        long active = list.stream().filter(UsersPage::isActiveUser).count();
+        long blocked = list.size() - active;
+        totalValue.setText(String.valueOf(list.size()));
+        activeValue.setText(String.valueOf(active));
+        blockedValue.setText(String.valueOf(blocked));
+    }
 
-        Label titleLabel = makeLabel(title, 13, "#607D79", false);
+    private static boolean isActiveUser(UserProfile u) {
+        String s = u.getAccountStatus();
+        return s == null || s.isBlank() || "ACTIVE".equalsIgnoreCase(s) || "APPROVED".equalsIgnoreCase(s);
+    }
 
-        value.setFont(Font.font("Arial", FontWeight.BOLD, 27));
-        value.setTextFill(Color.web(green));
+    private static String displayStatus(UserProfile u) {
+        return isActiveUser(u) ? "Active" : "Blocked";
+    }
 
-        VBox card = new VBox(12, titleLabel, value);
-        card.setPadding(new Insets(20));
-        card.setMinHeight(105);
-        card.setMaxWidth(Double.MAX_VALUE);
-        card.setStyle(
-            "-fx-background-color: white;" +
-            "-fx-background-radius: 12;" +
-            "-fx-border-color: #E1ECE7;" +
-            "-fx-border-radius: 12;"
-        );
+    private static String safe(String s) {
+        return s == null ? "" : s;
+    }
 
+    private VBox createCard(String title, Label valueLabel) {
+        Label t = makeLabel(title, 13, "#607D79", false);
+        valueLabel.setFont(Font.font("Arial", FontWeight.BOLD, 28));
+        valueLabel.setTextFill(Color.web(darkGreen));
+        VBox card = new VBox(8, t, valueLabel);
+        card.setPadding(new Insets(18));
+        card.setStyle("-fx-background-color: white; -fx-background-radius: 12;"
+                + "-fx-border-color: #E1ECE7; -fx-border-radius: 12;");
         return card;
     }
 
-    private void styleButton(Button button, String color) {
-        button.setTextFill(Color.WHITE);
-        button.setFont(Font.font("Arial", FontWeight.BOLD, 12));
-        button.setPadding(new Insets(10, 13, 10, 13));
-        button.setStyle(
-            "-fx-background-color: " + color + ";" +
-            "-fx-text-fill: white;" +
-            "-fx-background-radius: 7;" +
-            "-fx-cursor: hand;"
-        );
+    private Label makeLabel(String text, int size, String color, boolean bold) {
+        Label l = new Label(text);
+        l.setFont(Font.font("Arial", bold ? FontWeight.BOLD : FontWeight.NORMAL, size));
+        l.setTextFill(Color.web(color));
+        return l;
     }
 
-    private void showMessage(String message) {
-        Alert alert = new Alert(Alert.AlertType.INFORMATION);
-        alert.setHeaderText(null);
-        alert.setContentText(message);
-        alert.showAndWait();
+    private void styleButton(Button b, String color) {
+        b.setStyle("-fx-background-color: " + color + "; -fx-text-fill: white;"
+                + "-fx-font-weight: bold; -fx-background-radius: 8; -fx-padding: 9 14; -fx-cursor: hand;");
     }
 
-    private Label makeLabel(
-        String value, int size, String color, boolean bold
-    ) {
-        Label label = new Label(value);
-        label.setFont(bold
-            ? Font.font("Arial", FontWeight.BOLD, size)
-            : Font.font("Arial", size));
-        label.setTextFill(Color.web(color));
-        label.setWrapText(true);
-        return label;
-    }
-
-    public static class User {
-
-        private final SimpleStringProperty id;
-        private final SimpleStringProperty name;
-        private final SimpleStringProperty email;
-        private final SimpleStringProperty phone;
-        private final SimpleStringProperty status;
-
-        public User(
-            String id, String name, String email,
-            String phone, String status
-        ) {
-            this.id = new SimpleStringProperty(id);
-            this.name = new SimpleStringProperty(name);
-            this.email = new SimpleStringProperty(email);
-            this.phone = new SimpleStringProperty(phone);
-            this.status = new SimpleStringProperty(status);
-        }
-
-        public javafx.beans.property.StringProperty idProperty() {
-            return id;
-        }
-
-        public javafx.beans.property.StringProperty nameProperty() {
-            return name;
-        }
-
-        public javafx.beans.property.StringProperty emailProperty() {
-            return email;
-        }
-
-        public javafx.beans.property.StringProperty phoneProperty() {
-            return phone;
-        }
-
-        public javafx.beans.property.StringProperty statusProperty() {
-            return status;
-        }
-
-        public String getId() { return id.get(); }
-        public String getName() { return name.get(); }
-        public String getEmail() { return email.get(); }
-        public String getPhone() { return phone.get(); }
-        public String getStatus() { return status.get(); }
-
-        public void setName(String value) { name.set(value); }
-        public void setEmail(String value) { email.set(value); }
-        public void setPhone(String value) { phone.set(value); }
-        public void setStatus(String value) { status.set(value); }
+    private void styleMini(Button b, String color) {
+        b.setStyle("-fx-background-color: " + color + "; -fx-text-fill: white;"
+                + "-fx-font-size: 11px; -fx-font-weight: bold; -fx-background-radius: 6;"
+                + "-fx-padding: 5 9; -fx-cursor: hand;");
     }
 }

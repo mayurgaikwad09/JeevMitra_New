@@ -1,0 +1,16 @@
+{
+    "java.jdt.ls.java.home": "C:\\Program Files\\Eclipse Adoptium\\jdk-21.0.12.8-hotspot",
+    "java.configuration.updateBuildConfiguration": "automatic",
+    "java.configuration.runtimes": [
+        {
+            "name": "JavaSE-21",
+            "path": "C:\\Program Files\\Eclipse Adoptium\\jdk-21.0.12.8-hotspot",
+            "default": true
+        }
+    ],
+    "java.project.referencedLibraries": [
+        "E:/JavaCodes2026/openjfx-21.0.12_windows-x64_bin-sdk/javafx-sdk-21.0.12/lib/*.jar",
+        "C:/Users/mayur/.m2/repository/com/google/code/gson/gson/2.11.0/gson-2.11.0.jar"
+    ],
+    "java.debug.settings.vmArgs": "--module-path E:/JavaCodes2026/openjfx-21.0.12_windows-x64_bin-sdk/javafx-sdk-21.0.12/lib --add-modules javafx.controls,javafx.fxml,javafx.graphics,javafx.base"
+}

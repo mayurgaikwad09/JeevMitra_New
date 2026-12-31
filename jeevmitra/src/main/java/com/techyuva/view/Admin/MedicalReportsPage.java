@@ -35,50 +35,64 @@ public class MedicalReportsPage extends VBox {
 
     public MedicalReportsPage(Runnable backAction) {
 
-        setSpacing(18);
-        setPadding(new Insets(25));
-        setStyle("-fx-background-color: " + background + ";");
+        setSpacing(16);
+        setPadding(new Insets(22, 26, 26, 26));
+        setFillWidth(true);
+        setStyle("-fx-background-color: " + AdminUiStyle.LIGHT_BG + ";");
 
         addSampleRecords();
 
         Label title = new Label("Medical Reports");
         title.setStyle(
-            "-fx-font-size: 28px;" +
+            "-fx-font-size: 27px;" +
             "-fx-font-weight: bold;" +
-            "-fx-text-fill: " + darkGreen + ";"
+            "-fx-text-fill: " + AdminUiStyle.DEEP_TEAL + ";"
         );
 
         Label subtitle = new Label(
             "Manage animal health records, diagnosis, treatment and vaccinations."
         );
         subtitle.setStyle(
-            "-fx-font-size: 13px; -fx-text-fill: #64748B;"
+            "-fx-font-size: 13px; -fx-text-fill: " + AdminUiStyle.MUTED_TEXT + ";"
         );
 
-        Button backButton = new Button("← Back to Admin Dashboard");
-        backButton.setStyle(buttonStyle());
-        backButton.setOnAction(e -> backAction.run());
-
-        VBox heading = new VBox(8, title, subtitle, backButton);
+        // Back button removed per redesign requirements (sidebar navigation unchanged)
+        VBox headerCard = new VBox(4, title, subtitle);
+        headerCard.setPadding(new Insets(18, 22, 18, 22));
+        AdminUiStyle.styleWhiteCard(headerCard);
 
         totalLabel = new Label("0");
         consultationLabel = new Label("0");
         vaccinationLabel = new Label("0");
         prescriptionLabel = new Label("0");
 
-        HBox stats = new HBox(
-            15,
-            createStatCard("Total Records", totalLabel),
-            createStatCard("Consultations", consultationLabel),
-            createStatCard("Vaccinations", vaccinationLabel),
-            createStatCard("Prescriptions", prescriptionLabel)
-        );
+        GridPane stats = new GridPane();
+        stats.setHgap(14);
+        stats.setMaxWidth(Double.MAX_VALUE);
+        for (int i = 0; i < 4; i++) {
+            ColumnConstraints cc = new ColumnConstraints();
+            cc.setPercentWidth(25);
+            cc.setHgrow(Priority.ALWAYS);
+            stats.getColumnConstraints().add(cc);
+        }
+        VBox cTot = AdminUiStyle.statCard("Total Records", totalLabel, AdminUiStyle.PRIMARY_TEAL, null);
+        VBox cCons = AdminUiStyle.statCard("Consultations", consultationLabel, AdminUiStyle.ACCENT_BLUE, null);
+        VBox cVacc = AdminUiStyle.statCard("Vaccinations", vaccinationLabel, AdminUiStyle.SUCCESS_GREEN, null);
+        VBox cRx = AdminUiStyle.statCard("Prescriptions", prescriptionLabel, "#6366F1", null);
+        stats.add(cTot, 0, 0);
+        stats.add(cCons, 1, 0);
+        stats.add(cVacc, 2, 0);
+        stats.add(cRx, 3, 0);
+        GridPane.setHgrow(cTot, Priority.ALWAYS);
+        GridPane.setHgrow(cCons, Priority.ALWAYS);
+        GridPane.setHgrow(cVacc, Priority.ALWAYS);
+        GridPane.setHgrow(cRx, Priority.ALWAYS);
 
         searchField = new TextField();
         searchField.setPromptText(
-            "Search record ID, animal, or veterinarian..."
+            "Search record ID, animal, owner, or veterinarian..."
         );
-        searchField.setPrefWidth(300);
+        AdminUiStyle.styleInput(searchField);
 
         typeFilter = new ComboBox<>();
         typeFilter.getItems().addAll(
@@ -88,13 +102,15 @@ public class MedicalReportsPage extends VBox {
             "Prescription"
         );
         typeFilter.setValue("All Types");
+        typeFilter.setPrefWidth(148);
+        AdminUiStyle.styleInput(typeFilter);
 
         Button addButton = new Button("+ Add Medical Record");
-        addButton.setStyle(buttonStyle());
+        AdminUiStyle.stylePrimaryButton(addButton, AdminUiStyle.PRIMARY_TEAL, AdminUiStyle.DEEP_TEAL);
         addButton.setOnAction(e -> addRecord());
 
-        Button refreshButton = new Button("Refresh");
-        refreshButton.setStyle(buttonStyle());
+        Button refreshButton = new Button("↻ Refresh");
+        AdminUiStyle.stylePrimaryButton(refreshButton, AdminUiStyle.SLATE_BLUE, AdminUiStyle.DEEP_TEAL);
         refreshButton.setOnAction(e -> {
             applyFilters();
             table.refresh();
@@ -105,53 +121,96 @@ public class MedicalReportsPage extends VBox {
             10, searchField, typeFilter, addButton, refreshButton
         );
         filters.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(searchField, Priority.ALWAYS);
+
+        VBox filterCard = new VBox(filters);
+        filterCard.setPadding(new Insets(14, 18, 14, 18));
+        AdminUiStyle.styleWhiteCard(filterCard);
 
         table = new TableView<>();
         table.setColumnResizePolicy(
-            TableView.CONSTRAINED_RESIZE_POLICY
+            TableView.UNCONSTRAINED_RESIZE_POLICY
         );
+        table.setMinWidth(0);
+        table.setMaxWidth(Double.MAX_VALUE);
+        table.setPrefHeight(420);
         table.setPlaceholder(
             new Label("No medical records found.")
         );
+        AdminUiStyle.installTableDesign(table, 48);
 
         TableColumn<MedicalRecord, String> idColumn =
             new TableColumn<>("Record ID");
         idColumn.setCellValueFactory(data ->
             data.getValue().idProperty()
         );
+        idColumn.setPrefWidth(105);
+        idColumn.setMinWidth(95);
 
         TableColumn<MedicalRecord, String> animalColumn =
             new TableColumn<>("Animal");
         animalColumn.setCellValueFactory(data ->
             data.getValue().animalProperty()
         );
+        animalColumn.setPrefWidth(122);
+        animalColumn.setMinWidth(104);
 
         TableColumn<MedicalRecord, String> ownerColumn =
             new TableColumn<>("Owner");
         ownerColumn.setCellValueFactory(data ->
             data.getValue().ownerProperty()
         );
+        ownerColumn.setPrefWidth(142);
+        ownerColumn.setMinWidth(118);
 
         TableColumn<MedicalRecord, String> doctorColumn =
             new TableColumn<>("Veterinarian");
         doctorColumn.setCellValueFactory(data ->
             data.getValue().doctorProperty()
         );
+        doctorColumn.setPrefWidth(160);
+        doctorColumn.setMinWidth(135);
 
         TableColumn<MedicalRecord, String> typeColumn =
             new TableColumn<>("Record Type");
         typeColumn.setCellValueFactory(data ->
             data.getValue().typeProperty()
         );
+        typeColumn.setPrefWidth(136);
+        typeColumn.setMinWidth(120);
+        typeColumn.setCellFactory(col -> new TableCell<>() {
+            @Override
+            protected void updateItem(String type, boolean empty) {
+                super.updateItem(type, empty);
+                if (empty || type == null || type.isBlank()) {
+                    setText(null);
+                    setGraphic(null);
+                } else {
+                    String[] c = switch (type) {
+                        case "Consultation" -> new String[]{"#DBEAFE", "#1D4ED8"};
+                        case "Vaccination" -> new String[]{"#DCFCE7", "#166534"};
+                        case "Prescription" -> new String[]{"#E0E7FF", "#4338CA"};
+                        default -> new String[]{"#F1F5F9", "#334155"};
+                    };
+                    setText(null);
+                    setGraphic(AdminUiStyle.pillBadge(type, c[0], c[1]));
+                    setAlignment(Pos.CENTER_LEFT);
+                }
+            }
+        });
 
         TableColumn<MedicalRecord, String> dateColumn =
             new TableColumn<>("Date");
         dateColumn.setCellValueFactory(data ->
             data.getValue().dateProperty()
         );
+        dateColumn.setPrefWidth(120);
+        dateColumn.setMinWidth(105);
 
         TableColumn<MedicalRecord, Void> actionsColumn =
             new TableColumn<>("Actions");
+        actionsColumn.setPrefWidth(208);
+        actionsColumn.setMinWidth(194);
 
         actionsColumn.setCellFactory(column ->
             new TableCell<MedicalRecord, Void>() {
@@ -159,16 +218,13 @@ public class MedicalReportsPage extends VBox {
                 private final Button viewButton = new Button("View");
                 private final Button editButton = new Button("Edit");
                 private final Button deleteButton = new Button("Delete");
+                private final HBox buttons = new HBox(5, viewButton, editButton, deleteButton);
 
                 {
-                    viewButton.setStyle(buttonStyle());
-                    editButton.setStyle(buttonStyle());
-
-                    deleteButton.setStyle(
-                        "-fx-background-color: #FEE2E2;" +
-                        "-fx-text-fill: #B91C1C;" +
-                        "-fx-background-radius: 5;"
-                    );
+                    buttons.setAlignment(Pos.CENTER_LEFT);
+                    AdminUiStyle.styleRowButton(viewButton, AdminUiStyle.ACCENT_BLUE);
+                    AdminUiStyle.styleRowButton(editButton, AdminUiStyle.PRIMARY_TEAL);
+                    AdminUiStyle.styleRowButton(deleteButton, AdminUiStyle.ERROR_CORAL);
 
                     viewButton.setOnAction(e -> {
                         MedicalRecord record = getCurrentRecord();
@@ -204,10 +260,6 @@ public class MedicalReportsPage extends VBox {
                     if (empty || getCurrentRecord() == null) {
                         setGraphic(null);
                     } else {
-                        HBox buttons = new HBox(
-                            5, viewButton, editButton, deleteButton
-                        );
-                        buttons.setAlignment(Pos.CENTER);
                         setGraphic(buttons);
                     }
                 }
@@ -232,19 +284,19 @@ public class MedicalReportsPage extends VBox {
             (obs, oldValue, newValue) -> applyFilters()
         );
 
-        VBox tableCard = new VBox(12, filters, table);
-        tableCard.setPadding(new Insets(18));
-        tableCard.setStyle(
-            "-fx-background-color: white;" +
-            "-fx-background-radius: 12;" +
-            "-fx-border-color: #E2E8F0;" +
-            "-fx-border-radius: 12;"
-        );
+        Label tableTitle = new Label("All Medical Records");
+        tableTitle.setStyle("-fx-font-size:18px;-fx-font-weight:bold;-fx-text-fill:" + AdminUiStyle.DEEP_TEAL + ";");
+
+        VBox tableCard = new VBox(12, tableTitle, table);
+        tableCard.setMinWidth(0);
+        tableCard.setMaxWidth(Double.MAX_VALUE);
+        tableCard.setPadding(new Insets(18, 20, 18, 20));
+        AdminUiStyle.styleWhiteCard(tableCard);
 
         VBox.setVgrow(table, Priority.ALWAYS);
         VBox.setVgrow(tableCard, Priority.ALWAYS);
 
-        getChildren().addAll(heading, stats, tableCard);
+        getChildren().addAll(headerCard, stats, filterCard, tableCard);
 
         updateStats();
     }

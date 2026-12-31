@@ -1,7 +1,16 @@
 package com.techyuva.view.User;
 
+import com.techyuva.Services.SessionManager;
+import com.techyuva.controller.usercontroller.UserController;
+import com.techyuva.model.UserProfile;
+
+import javafx.application.Platform;
 import javafx.geometry.Insets;
+import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.ScrollBar;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.WritableImage;
@@ -20,28 +29,35 @@ import javafx.scene.text.Text;
  */
 public class Sidebar {
 
+    private static Image cachedDefaultAvatar;
+
     // ---------- SIDEBAR BANVA ----------
     public static VBox create(String active) {
 
         // ---------- LOGO ----------
-        ImageView ivLogo = new ImageView(loadImage("/assets/icons/white/paw.png"));
-        ivLogo.setFitHeight(32);
-        ivLogo.setFitWidth(32);
-
         Text tLogo = new Text("JeevMitra");
         tLogo.setStyle("-fx-font-size:22px;-fx-font-weight:bold;");
         tLogo.setFill(Color.WHITE);
 
-        HBox hbLogo = new HBox(10, ivLogo, tLogo);
+        HBox hbLogo = new HBox(tLogo);
         hbLogo.setAlignment(Pos.CENTER_LEFT);
+        hbLogo.setPadding(new Insets(0, 0, 0, 12));
 
         // ---------- USER (photo + naav) ----------
-        ImageView ivUser = new ImageView(loadImage("/assets/img/user.png"));
+        UserProfile activeProfile = SessionManager.getInstance().getCurrentProfile();
+        String avatarUrl = activeProfile != null ? activeProfile.getProfileImageUrl() : null;
+        Image userAvatarImg = SessionManager.getInstance().getOrLoadProfileImage(
+                avatarUrl, 44, 44, Sidebar::getDefaultUserAvatar);
+        ImageView ivUser = new ImageView(userAvatarImg);
         ivUser.setFitHeight(44);
         ivUser.setFitWidth(44);
         ivUser.setClip(new Circle(22, 22, 22));
 
-        Text tUserName = new Text(Home.currentUser);   // login kelelya user cha naav
+        String resolvedName = activeProfile != null && activeProfile.getDisplayName() != null
+                && !activeProfile.getDisplayName().isBlank()
+                ? activeProfile.getDisplayName()
+                : (Home.currentUser != null && !Home.currentUser.isBlank() ? Home.currentUser : "User");
+        Text tUserName = new Text(resolvedName);   // login kelelya user cha naav
         tUserName.setStyle("-fx-font-size:14px;-fx-font-weight:bold;");
         tUserName.setFill(Color.WHITE);
 
@@ -66,30 +82,36 @@ public class Sidebar {
             {"Lost & Found",      "location"},
             {"Marketplace",       "cart"},
             {"Feeding Reminders", "bell"},
-            {"Profile",           "person"}
+            {"Profile",           "person"},
+            {"About Us",          "heart"}
         };
 
-        VBox vbMenu = new VBox(4);
+        VBox vbMenu = new VBox(3);
         for (String[] item : menu) {
             boolean isActive = item[0].equals(active);
             vbMenu.getChildren().add(menuItem(item[0], item[1], isActive));
         }
 
-        // ---------- LOGOUT ----------
+        // Scrollable middle navigation menu so Logout stays pinned at bottom on scaled screens
+        ScrollPane menuScroll = new ScrollPane(vbMenu);
+        menuScroll.setFitToWidth(true);
+        menuScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        menuScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        menuScroll.setStyle("-fx-background:transparent;-fx-background-color:transparent;-fx-border-color:transparent;-fx-padding:0;");
+        makeVerticalScrollBarSlim(menuScroll);
+        VBox.setVgrow(menuScroll, Priority.ALWAYS);
+
+        // ---------- LOGOUT (pinned outside ScrollPane, always visible) ----------
         HBox hbLogout = menuItem("Logout", "logout", false);
 
-        // ---------- SPACE (Logout khali dhakalnyasathi) ----------
-        Region spaceSidebar = new Region();
-        VBox.setVgrow(spaceSidebar, Priority.ALWAYS);
-
         // ---------- SIDEBAR ----------
-        VBox sidebar = new VBox(12, hbLogo, hbUser, vbMenu, spaceSidebar, hbLogout);
-        sidebar.setPrefWidth(260);
-        sidebar.setMinWidth(260);
-        sidebar.setMaxWidth(260);
+        VBox sidebar = new VBox(8, hbLogo, hbUser, menuScroll, hbLogout);
+        sidebar.setPrefWidth(240);
+        sidebar.setMinWidth(240);
+        sidebar.setMaxWidth(240);
         sidebar.setStyle(
             "-fx-background-color:linear-gradient(to bottom, #145a41, #0b3d2c);" +
-            "-fx-padding:24px 14px 24px 14px;"
+            "-fx-padding:16px 12px 14px 12px;"
         );
         return sidebar;
     }
@@ -104,9 +126,9 @@ public class Sidebar {
         t.setStyle("-fx-font-size:15px;");
         t.setFill(Color.WHITE);
 
-        HBox hb = new HBox(14, iv, t);
+        HBox hb = new HBox(12, iv, t);
         hb.setAlignment(Pos.CENTER_LEFT);
-        hb.setPadding(new Insets(10, 14, 10, 14));
+        hb.setPadding(new Insets(8, 12, 8, 12));
         hb.setMaxWidth(Double.MAX_VALUE);
 
         if (active) {
@@ -156,13 +178,48 @@ public class Sidebar {
             case "Profile":
                 Home.primaryStage.setScene(new ProfilePage().getProfileScene(back));
                 break;
+            case "About Us":
+                Home.primaryStage.setScene(new AboutUsPage().getAboutUsScene(back));
+                break;
             case "Logout":
-                System.out.println("logout clicked");
-                // TODO: dusryane banavlela login page ithe ughadaycha
-                // (aata fakt window band hote)
-                Home.primaryStage.close();
+                UserController.logoutToLogin();
                 break;
         }
+    }
+
+    /** Returns the cached default local user avatar image (loaded once). */
+    public static Image getDefaultUserAvatar() {
+        if (cachedDefaultAvatar == null || cachedDefaultAvatar.isError()) {
+            cachedDefaultAvatar = loadImage("/assets/img/user.png");
+        }
+        return cachedDefaultAvatar;
+    }
+
+    /**
+     * Makes only the vertical ScrollBar of the given ScrollPane ultra-slim (4px) using native
+     * JavaFX sizing and rounded thumb/track without altering horizontal scrollbars or theme.
+     */
+    public static void makeVerticalScrollBarSlim(ScrollPane scrollPane) {
+        if (scrollPane == null) return;
+        Runnable apply = () -> {
+            for (Node node : scrollPane.lookupAll(".scroll-bar")) {
+                if (node instanceof ScrollBar bar && bar.getOrientation() == Orientation.VERTICAL) {
+                    bar.setPrefWidth(4);
+                    bar.setMinWidth(4);
+                    bar.setMaxWidth(4);
+                    Node thumb = bar.lookup(".thumb");
+                    if (thumb != null) {
+                        thumb.setStyle("-fx-background-radius:10px;-fx-background-insets:0;");
+                    }
+                    Node track = bar.lookup(".track");
+                    if (track != null) {
+                        track.setStyle("-fx-background-radius:10px;-fx-background-color:transparent;");
+                    }
+                }
+            }
+        };
+        scrollPane.skinProperty().addListener((obs, oldSkin, newSkin) -> Platform.runLater(apply));
+        Platform.runLater(apply);
     }
 
     // image sapadli nahi tr crash honar nahi, console madhe message yeil

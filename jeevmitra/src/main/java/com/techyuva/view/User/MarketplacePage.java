@@ -1,5 +1,7 @@
 package com.techyuva.view.User;
 
+import com.techyuva.Services.Razorpay;
+import com.techyuva.controller.MarketplacePaymentController;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
@@ -25,6 +27,7 @@ public class MarketplacePage {
 
     private final List<Product> products = new ArrayList<>();
     private final List<ProductCard> productCards = new ArrayList<>();
+    private final MarketplacePaymentController paymentController = new MarketplacePaymentController();
     private TilePane productGrid;
     private TextField searchField;
     private ComboBox<String> categoryFilter;
@@ -33,24 +36,23 @@ public class MarketplacePage {
     private Label selectedProductLabel;
     private Label selectedPriceLabel;
     private Label selectedDescriptionLabel;
+    private Label totalAmountLabel;
+    private Label paymentStatusLabel;
+    private Button placeOrderButton;
     private ImageView selectedImageView;
     private Spinner<Integer> quantitySpinner;
     private TextArea deliveryAddress;
+    private Scene marketplaceScene;
+    private HBox rootContainer;
 
     public Scene getMarketplaceScene(Runnable backToHome) {
         loadProducts();
         productCards.clear();
 
-        Button back = new Button("← Back");
-        back.setStyle(outlineButtonStyle());
-        back.setOnAction(e -> {
-            if (backToHome != null) backToHome.run();
-        });
-
         VBox title = new VBox(3,
                 text("🛒 Marketplace", 29, true, DARK),
                 text("Quality products for a healthier and happier life for your pets.", 12, false, "#42675A"));
-        HBox heading = new HBox(16, back, title);
+        HBox heading = new HBox(title);
         heading.setAlignment(Pos.CENTER_LEFT);
 
         VBox hero = new VBox(6,
@@ -96,7 +98,8 @@ public class MarketplacePage {
 
         FlowPane chips = new FlowPane(8, 8);
         chips.setAlignment(Pos.CENTER_LEFT);
-        for (String chipName : new String[]{"All Products", "Food", "Accessories", "Toys", "Health Care", "Hygiene"}) {
+        for (String chipName : new String[] { "All Products", "Food", "Accessories", "Toys", "Health Care",
+                "Hygiene" }) {
             Button chip = new Button(chipName);
             chip.setStyle(chipName.equals("All Products") ? primaryButtonStyle() : outlineButtonStyle());
             chip.setOnAction(e -> {
@@ -124,11 +127,29 @@ public class MarketplacePage {
         resultLabel = new Label("All Products (" + products.size() + ")");
         resultLabel.setStyle("-fx-font-size:17px;-fx-font-weight:bold;-fx-text-fill:" + DARK + ";");
 
+        Runnable syncChipHighlight = () -> {
+            String selectedCat = categoryFilter.getValue();
+            String expectedChip = (selectedCat == null || "All Categories".equals(selectedCat))
+                    ? "All Products" : selectedCat;
+            for (javafx.scene.Node node : chips.getChildren()) {
+                Button btn = (Button) node;
+                btn.setStyle(expectedChip.equals(btn.getText()) ? primaryButtonStyle() : outlineButtonStyle());
+            }
+        };
+
+        searchField.textProperty().addListener((obs, ov, nv) -> applyFilters());
+        searchField.setOnAction(e -> applyFilters());
+        categoryFilter.setOnAction(e -> {
+            syncChipHighlight.run();
+            applyFilters();
+        });
+        sortFilter.setOnAction(e -> applyFilters());
         searchButton.setOnAction(e -> applyFilters());
         resetButton.setOnAction(e -> {
             searchField.clear();
             categoryFilter.setValue("All Categories");
             sortFilter.setValue("Sort by");
+            syncChipHighlight.run();
             applyFilters();
         });
 
@@ -160,33 +181,32 @@ public class MarketplacePage {
 
         // Uses your existing Sidebar.java; no duplicate sidebar is created.
         VBox sidebar = Sidebar.create("Marketplace");
-        sidebar.setPrefWidth(260);
-        sidebar.setMinWidth(260);
-        sidebar.setMaxWidth(260);
 
         HBox root = new HBox(0, sidebar, scroll);
         HBox.setHgrow(scroll, Priority.ALWAYS);
         root.setStyle("-fx-background-color:" + BG + ";");
-        return new Scene(root, 1300, 760);
+        rootContainer = root;
+        marketplaceScene = com.techyuva.view.Login.NavigationManager.createSizedScene(root);
+        return marketplaceScene;
     }
 
     private void loadProducts() {
         products.clear();
-        products.add(new Product("Royal Canin Dog Food", "Food", 1299, "4.8",
+        products.add(new Product("JM-PRD-001", "Royal Canin Dog Food", "Food", 1299, "4.8",
                 "Complete nutrition for adult dogs.", "dog_food.png"));
-        products.add(new Product("Whiskas Cat Food", "Food", 499, "4.6",
+        products.add(new Product("JM-PRD-002", "Whiskas Cat Food", "Food", 499, "4.6",
                 "Nutritious & tasty food for cats.", "cat_food.png"));
-        products.add(new Product("Pet Collar", "Accessories", 299, "4.7",
+        products.add(new Product("JM-PRD-003", "Pet Collar", "Accessories", 299, "4.7",
                 "Comfortable and durable collar.", "pet_collars.png"));
-        products.add(new Product("Pet Toy Set", "Toys", 399, "4.5",
+        products.add(new Product("JM-PRD-004", "Pet Toy Set", "Toys", 399, "4.5",
                 "Fun and safe toys for your pet.", "pet_toys.png"));
-        products.add(new Product("Multivitamin Tablets", "Health Care", 599, "4.7",
+        products.add(new Product("JM-PRD-005", "Multivitamin Tablets", "Health Care", 599, "4.7",
                 "Supports overall health.", "vitamins.png"));
-        products.add(new Product("Pet Shampoo", "Hygiene", 349, "4.6",
+        products.add(new Product("JM-PRD-006", "Pet Shampoo", "Hygiene", 349, "4.6",
                 "Gentle and skin-friendly.", "pet_shampoo.png"));
-        products.add(new Product("Pet Bed", "Accessories", 899, "4.8",
+        products.add(new Product("JM-PRD-007", "Pet Bed", "Accessories", 899, "4.8",
                 "Soft and comfortable bed.", "pet_beds.png"));
-        products.add(new Product("Dog Treats", "Food", 199, "4.4",
+        products.add(new Product("JM-PRD-008", "Dog Treats", "Food", 199, "4.4",
                 "Healthy & tasty treats.", "pet_treats.png"));
     }
 
@@ -260,12 +280,26 @@ public class MarketplacePage {
         quantitySpinner = new Spinner<>(1, 99, 1);
         quantitySpinner.setEditable(true);
         quantitySpinner.setPrefWidth(125);
+        quantitySpinner.valueProperty().addListener((obs, oldVal, newVal) -> updateTotalLabel());
         Button minus = new Button("−");
         Button plus = new Button("+");
-        minus.setOnAction(e -> { if (quantitySpinner.getValue() > 1) quantitySpinner.decrement(); });
-        plus.setOnAction(e -> { if (quantitySpinner.getValue() < 99) quantitySpinner.increment(); });
+        minus.setOnAction(e -> {
+            if (quantitySpinner.getValue() > 1)
+                quantitySpinner.decrement();
+        });
+        plus.setOnAction(e -> {
+            if (quantitySpinner.getValue() < 99)
+                quantitySpinner.increment();
+        });
         HBox quantityRow = new HBox(8, minus, quantitySpinner, plus);
         quantityRow.setAlignment(Pos.CENTER);
+
+        totalAmountLabel = new Label("Total: ₹1,299");
+        totalAmountLabel.setStyle("-fx-font-size:16px;-fx-font-weight:bold;-fx-text-fill:" + GREEN + ";");
+
+        paymentStatusLabel = new Label("");
+        paymentStatusLabel.setWrapText(true);
+        paymentStatusLabel.setStyle("-fx-font-size:11.5px;-fx-text-fill:#42675A;");
 
         deliveryAddress = new TextArea();
         deliveryAddress.setPromptText("📍 Enter your full address");
@@ -273,15 +307,17 @@ public class MarketplacePage {
         deliveryAddress.setWrapText(true);
         deliveryAddress.setStyle(inputStyle());
 
-        Button placeOrder = new Button("🛒 Place Order");
-        placeOrder.setMaxWidth(Double.MAX_VALUE);
-        placeOrder.setStyle(primaryButtonStyle());
-        placeOrder.setOnAction(e -> placeOrder());
+        placeOrderButton = new Button("🛒 Place Order");
+        placeOrderButton.setMaxWidth(Double.MAX_VALUE);
+        placeOrderButton.setStyle(primaryButtonStyle());
+        placeOrderButton.setOnAction(e -> placeOrder());
 
         VBox form = new VBox(10,
                 selectedRow,
                 text("Quantity", 12, true, DARK), quantityRow,
-                text("Delivery Address", 12, true, DARK), deliveryAddress, placeOrder);
+                totalAmountLabel,
+                text("Delivery Address", 12, true, DARK), deliveryAddress,
+                placeOrderButton, paymentStatusLabel);
         form.setPadding(new Insets(13));
         VBox panel = new VBox(0, header, form);
         panel.setStyle("-fx-background-color:white;-fx-background-radius:13px;"
@@ -295,21 +331,42 @@ public class MarketplacePage {
         selectedDescriptionLabel.setText(p.description);
         selectedImageView.setImage(loadImage(p.imageFile, 82, 80).getImage());
         quantitySpinner.getValueFactory().setValue(1);
+        updateTotalLabel();
+    }
+
+    private Product findSelectedProduct() {
+        String name = selectedProductLabel.getText();
+        for (Product p : products) {
+            if (p.name.equals(name))
+                return p;
+        }
+        return products.get(0);
+    }
+
+    private void updateTotalLabel() {
+        if (totalAmountLabel == null || products.isEmpty())
+            return;
+        Product p = findSelectedProduct();
+        int qty = quantitySpinner.getValue() == null ? 1 : quantitySpinner.getValue();
+        int total = MarketplacePaymentController.calculateTotalInr(p.price, qty);
+        totalAmountLabel.setText("Total: ₹" + String.format("%,d", total));
     }
 
     private void applyFilters() {
-        String query = searchField.getText() == null ? "" : searchField.getText().trim().toLowerCase();
+        String query = searchField.getText() == null ? ""
+                : searchField.getText().trim().toLowerCase(java.util.Locale.ROOT);
         String category = categoryFilter.getValue();
         String sort = sortFilter.getValue();
 
         List<ProductCard> filtered = new ArrayList<>();
         for (ProductCard card : productCards) {
             boolean textMatch = query.isEmpty()
-                    || card.product.name.toLowerCase().contains(query)
-                    || card.product.category.toLowerCase().contains(query);
-            boolean categoryMatch = "All Categories".equals(category)
-                    || card.product.category.equals(category);
-            if (textMatch && categoryMatch) filtered.add(card);
+                    || card.product.name.toLowerCase(java.util.Locale.ROOT).contains(query)
+                    || card.product.category.toLowerCase(java.util.Locale.ROOT).contains(query);
+            boolean categoryMatch = category == null || "All Categories".equals(category)
+                    || card.product.category.equalsIgnoreCase(category);
+            if (textMatch && categoryMatch)
+                filtered.add(card);
         }
 
         if ("Price: Low to High".equals(sort)) {
@@ -321,16 +378,18 @@ public class MarketplacePage {
         }
 
         List<javafx.scene.Node> nodes = new ArrayList<>();
-        for (ProductCard card : filtered) nodes.add(card.root);
+        for (ProductCard card : filtered)
+            nodes.add(card.root);
         productGrid.getChildren().setAll(nodes);
         resultLabel.setText(filtered.isEmpty() ? "No products found."
                 : "Products (" + filtered.size() + ")");
     }
 
     private void placeOrder() {
-        String name = selectedProductLabel.getText();
         String address = deliveryAddress.getText() == null ? "" : deliveryAddress.getText().trim();
 
+        // Step 1: Existing delivery address validation (must NOT open Razorpay if
+        // empty)
         if (address.isEmpty()) {
             showAlert("Delivery Address Required", "Please enter your full delivery address.");
             return;
@@ -344,20 +403,50 @@ public class MarketplacePage {
             return;
         }
 
-        Product selected = products.get(0);
-        for (Product p : products) {
-            if (p.name.equals(name)) {
-                selected = p;
-                break;
-            }
+        String inputError = MarketplacePaymentController.validateOrderInput(address, quantity);
+        if (inputError != null) {
+            showAlert("Invalid Order", inputError);
+            return;
         }
 
-        showAlert("Order Preview",
-                "Product: " + selected.name
-                        + "\nQuantity: " + quantity
-                        + "\nTotal: ₹" + String.format("%,d", selected.price * quantity)
-                        + "\nDelivery Address: " + address
-                        + "\n\nDemo only: this order is not saved to a database.");
+        Product selected = findSelectedProduct();
+        int totalAmount = MarketplacePaymentController.calculateTotalInr(selected.price, quantity);
+
+        // Open the Razorpay.getView(...) payment screen with the calculated Marketplace
+        // amount
+        Razorpay razorpay = new Razorpay();
+        if (rootContainer != null && marketplaceScene != null) {
+            javafx.scene.Node previousRight = rootContainer.getChildren().get(1);
+            javafx.scene.Parent paymentView = razorpay.getView(
+                    selected.productId,
+                    selected.name,
+                    selected.price,
+                    quantity,
+                    address,
+                    () -> {
+                        razorpay.stopPolling();
+                        rootContainer.getChildren().set(1, previousRight);
+                        HBox.setHgrow(previousRight, Priority.ALWAYS);
+                        if (paymentStatusLabel != null) {
+                            paymentStatusLabel.setText("Returned from Razorpay payment screen.");
+                        }
+                    });
+            HBox.setHgrow(paymentView, Priority.ALWAYS);
+            rootContainer.getChildren().set(1, paymentView);
+            if (paymentStatusLabel != null) {
+                paymentStatusLabel.setText("Proceeding to Razorpay for ₹" + String.format("%,d", totalAmount) + "...");
+            }
+        } else {
+            showAlert("Checkout Error", "Could not open the Razorpay payment view.");
+        }
+    }
+
+    private void resetCheckoutState(String statusText) {
+        paymentController.endCheckout();
+        if (placeOrderButton != null)
+            placeOrderButton.setDisable(false);
+        if (paymentStatusLabel != null)
+            paymentStatusLabel.setText(statusText);
     }
 
     private VBox infoCard(String title, String body) {
@@ -435,6 +524,7 @@ public class MarketplacePage {
     }
 
     private static class Product {
+        final String productId;
         final String name;
         final String category;
         final int price;
@@ -442,7 +532,9 @@ public class MarketplacePage {
         final String description;
         final String imageFile;
 
-        Product(String name, String category, int price, String rating, String description, String imageFile) {
+        Product(String productId, String name, String category, int price, String rating, String description,
+                String imageFile) {
+            this.productId = productId;
             this.name = name;
             this.category = category;
             this.price = price;

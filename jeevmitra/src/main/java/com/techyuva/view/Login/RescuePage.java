@@ -895,7 +895,7 @@ public class RescuePage {
 
                         UserProfile profile = authorized.userProfile();
                         SessionManager session = SessionManager.getInstance();
-                        session.setSession(authorized.authResponse(), profile.getRole());
+                        session.setSession(authorized.authResponse(), profile);
 
                         String displayUser = profile.getDisplayName();
                         resMain.currentUser = displayUser != null ? displayUser : email;

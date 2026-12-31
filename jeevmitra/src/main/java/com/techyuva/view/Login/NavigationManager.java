@@ -29,6 +29,46 @@ public final class NavigationManager {
     }
 
     /**
+     * Dynamically sizes a Stage to the primary screen's visual bounds (above the Windows taskbar)
+     * and maximizes it so no content is cut off under 125%–150% laptop display scaling.
+     */
+    public static void fitStageToScreen(Stage stage) {
+        if (stage == null) {
+            return;
+        }
+        Rectangle2D bounds = Screen.getPrimary().getVisualBounds();
+        stage.setMinWidth(Math.min(860, bounds.getWidth()));
+        stage.setMinHeight(Math.min(540, bounds.getHeight()));
+        stage.setX(bounds.getMinX());
+        stage.setY(bounds.getMinY());
+        stage.setWidth(bounds.getWidth());
+        stage.setHeight(bounds.getHeight());
+        stage.setMaximized(true);
+    }
+
+    /**
+     * Creates a Scene dynamically sized to the primary screen's visual bounds.
+     */
+    public static Scene createSizedScene(Parent root) {
+        Rectangle2D bounds = Screen.getPrimary().getVisualBounds();
+        return new Scene(root, bounds.getWidth(), bounds.getHeight());
+    }
+
+    /**
+     * Wraps a root layout node in a responsive ScrollPane (fitToWidth + fitToHeight)
+     * with a matching clean background so tall login/dashboard pages never clip.
+     */
+    public static javafx.scene.control.ScrollPane wrapResponsiveScroll(javafx.scene.Node content, String bgStyle) {
+        javafx.scene.control.ScrollPane sp = new javafx.scene.control.ScrollPane(content);
+        sp.setFitToWidth(true);
+        sp.setFitToHeight(true);
+        sp.setHbarPolicy(javafx.scene.control.ScrollPane.ScrollBarPolicy.NEVER);
+        sp.setVbarPolicy(javafx.scene.control.ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        sp.setStyle("-fx-background:" + bgStyle + ";-fx-background-color:" + bgStyle + ";-fx-border-color:transparent;-fx-padding:0;");
+        return sp;
+    }
+
+    /**
      * Attaches the application's sole primary Stage and initializes the single Scene.
      */
     public static void setStage(Stage stage) {
@@ -38,17 +78,14 @@ public final class NavigationManager {
             rootContainer.setMinSize(0, 0);
             rootContainer.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
         }
+        Rectangle2D bounds = Screen.getPrimary().getVisualBounds();
         if (appScene == null) {
-            Rectangle2D bounds = Screen.getPrimary().getVisualBounds();
-            double initialW = Math.min(1440, bounds.getWidth());
-            double initialH = Math.min(860, bounds.getHeight());
-            appScene = new Scene(rootContainer, initialW, initialH);
+            appScene = new Scene(rootContainer, bounds.getWidth(), bounds.getHeight());
         }
         if (primaryStage.getScene() != appScene) {
             primaryStage.setScene(appScene);
         }
-        primaryStage.setMinWidth(960);
-        primaryStage.setMinHeight(600);
+        fitStageToScreen(primaryStage);
     }
 
     /**
@@ -59,8 +96,8 @@ public final class NavigationManager {
         setStage(stage);
         stage.setTitle(title);
         displayRoot(initialRoot);
+        fitStageToScreen(stage);
         if (!stage.isShowing()) {
-            stage.setMaximized(true);
             stage.show();
         }
     }

@@ -131,6 +131,7 @@ public class DoctorPage {
     private final Preferences prefs = Preferences.userNodeForPackage(DoctorPage.class);
 
     public Scene getfromScene(Runnable backTO) {
+        System.out.println("[DoctorLogin] Opening Doctor Login page (staying open until credentials submitted).");
         StackPane root = new StackPane();
         root.setMinSize(0, 0);
         root.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
@@ -744,9 +745,13 @@ public class DoctorPage {
         rememberCheck.setCursor(Cursor.HAND);
         rememberCheck.setStyle("-fx-focus-color: #008A45; -fx-faint-focus-color: transparent;");
 
-        if (prefs.getBoolean(PREF_REMEMBER_ENABLED, false)) {
-            rememberCheck.setSelected(true);
-            emailField.setText(prefs.get(PREF_REMEMBERED_EMAIL, ""));
+        try {
+            if (prefs.getBoolean(PREF_REMEMBER_ENABLED, false)) {
+                rememberCheck.setSelected(true);
+                emailField.setText(prefs.get(PREF_REMEMBERED_EMAIL, ""));
+            }
+        } catch (Exception prefEx) {
+            System.err.println("[DoctorLogin] Could not load Remember Me preference: " + prefEx.getMessage());
         }
 
         Hyperlink forgotLink = new Hyperlink("Forgot Password?");
@@ -831,12 +836,18 @@ public class DoctorPage {
                     registerPage.getRegisterScene(RegisterPage.ROLE_OPTION_DOCTOR, returnToLogin));
         });
 
+        // Allow pressing Enter inside the password field to submit login cleanly
+        passField.setOnAction(e -> loginBtn.fire());
+        visiblePassField.setOnAction(e -> loginBtn.fire());
+
         loginBtn.setOnAction(e -> {
-            String email = emailField.getText().trim();
-            String password = passField.getText();
+            String email = emailField.getText() == null ? "" : emailField.getText().trim();
+            String password = passField.getText() == null ? "" : passField.getText();
+            System.out.println("[DoctorLogin] Submitting login for email=" + email);
 
             String validationError = FirebaseAuthService.validateCredentials(email, password, false);
             if (validationError != null) {
+                System.out.println("[DoctorLogin] Validation failed: " + validationError);
                 statusLabel.setTextFill(Color.web("#C62828"));
                 statusLabel.setText(validationError);
                 return;
@@ -858,32 +869,68 @@ public class DoctorPage {
                         forgotLink.setDisable(false);
 
                         if (error != null) {
+                            System.err.println("[DoctorLogin] Auth/authorization failed: "
+                                    + FirebaseAuthService.extractUserMessage(error));
                             SessionManager.getInstance().clearSession();
                             statusLabel.setTextFill(Color.web("#C62828"));
                             statusLabel.setText(FirebaseAuthService.extractUserMessage(error));
                             return;
                         }
 
-                        if (rememberCheck.isSelected()) {
-                            prefs.putBoolean(PREF_REMEMBER_ENABLED, true);
-                            prefs.put(PREF_REMEMBERED_EMAIL, email);
-                        } else {
-                            prefs.putBoolean(PREF_REMEMBER_ENABLED, false);
-                            prefs.remove(PREF_REMEMBERED_EMAIL);
+                        if (authorized == null || authorized.authResponse() == null || authorized.userProfile() == null) {
+                            System.err.println("[DoctorLogin] Incomplete authorization response.");
+                            SessionManager.getInstance().clearSession();
+                            statusLabel.setTextFill(Color.web("#C62828"));
+                            statusLabel.setText("Login response was incomplete. Please try again.");
+                            return;
                         }
+
+                        try {
+                            if (rememberCheck.isSelected()) {
+                                prefs.putBoolean(PREF_REMEMBER_ENABLED, true);
+                                prefs.put(PREF_REMEMBERED_EMAIL, email);
+                            } else {
+                                prefs.putBoolean(PREF_REMEMBER_ENABLED, false);
+                                prefs.remove(PREF_REMEMBERED_EMAIL);
+                            }
+                        } catch (Exception prefEx) {
+                            System.err.println("[DoctorLogin] Could not persist Remember Me: " + prefEx.getMessage());
+                        }
+
+                        UserProfile profile = authorized.userProfile();
+                        System.out.println("[DoctorLogin] Authenticated doctor UID=" + profile.getUid()
+                                + " | role=" + profile.getRole()
+                                + " | status=" + profile.getAccountStatus());
 
                         statusLabel.setText("");
                         passField.clear();
 
-                        UserProfile profile = authorized.userProfile();
                         SessionManager session = SessionManager.getInstance();
-                        session.setSession(authorized.authResponse(), profile.getRole());
+                        session.setSession(authorized.authResponse(), profile);
 
                         String displayUser = profile.getDisplayName();
                         Dashboard.currentUser = displayUser != null ? displayUser : email;
 
-                        Dashboard dashboard = new Dashboard(null);
-                        dashboard.openDashboard(LoginPage.primStage);
+                        Stage targetStage = LoginPage.primStage != null
+                                ? LoginPage.primStage
+                                : NavigationManager.getStage();
+                        if (targetStage == null) {
+                            System.err.println("[DoctorLogin] ERROR: No active JavaFX Stage found!");
+                            statusLabel.setTextFill(Color.web("#C62828"));
+                            statusLabel.setText("Unable to open Veterinarian Dashboard (window unavailable).");
+                            return;
+                        }
+
+                        try {
+                            System.out.println("[DoctorLogin] Navigating to Veterinarian Dashboard...");
+                            Dashboard dashboard = new Dashboard(null);
+                            dashboard.openDashboard(targetStage);
+                        } catch (Throwable launchEx) {
+                            launchEx.printStackTrace();
+                            System.err.println("[DoctorLogin] Failed to open Dashboard: " + launchEx.getMessage());
+                            statusLabel.setTextFill(Color.web("#C62828"));
+                            statusLabel.setText("Could not open Veterinarian Dashboard: " + launchEx.getMessage());
+                        }
                     }));
         });
 

@@ -6,6 +6,7 @@ import com.techyuva.Services.FirebaseAuthService;
 import com.techyuva.Services.SessionManager;
 import com.techyuva.model.DoctorRequest;
 
+import javafx.animation.FadeTransition;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -13,11 +14,14 @@ import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.*;
+import javafx.scene.effect.DropShadow;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
+import javafx.util.Duration;
 
 import java.util.Locale;
 import java.util.Optional;
@@ -52,9 +56,10 @@ public class VeterinariansPage extends VBox {
 
     public VeterinariansPage(Runnable backAction) {
 
-        setSpacing(20);
-        setPadding(new Insets(30));
-        setStyle("-fx-background-color: " + background + ";");
+        setSpacing(16);
+        setPadding(new Insets(22, 26, 26, 26));
+        setFillWidth(true);
+        setStyle("-fx-background-color: " + AdminUiStyle.LIGHT_BG + ";");
 
         doctors.addAll(
             new Veterinarian("VT001", "Dr. Anjali Deshmukh",
@@ -78,118 +83,157 @@ public class VeterinariansPage extends VBox {
                 "Dermatology", "Pimpri", "Available")
         );
 
-        Button backButton =
-                new Button("← Back to Admin Dashboard");
+        // Back button removed per redesign requirements (sidebar navigation unchanged)
+        Label heading = new Label("Veterinarians");
+        heading.setStyle("-fx-font-size:27px;-fx-font-weight:bold;-fx-text-fill:" + AdminUiStyle.DEEP_TEAL + ";");
+        Label subtitle = new Label("Manage veterinary doctors in JeevMitra.");
+        subtitle.setStyle("-fx-font-size:13px;-fx-text-fill:" + AdminUiStyle.MUTED_TEXT + ";");
+        VBox headerCard = new VBox(4, heading, subtitle);
+        headerCard.setPadding(new Insets(18, 22, 18, 22));
+        AdminUiStyle.styleWhiteCard(headerCard);
 
-        styleButton(backButton, green);
-        backButton.setOnAction(e -> backAction.run());
-
-        Label heading =
-                makeLabel("Veterinarians", 30, green, true);
-
-        Label subtitle = makeLabel(
-            "Manage veterinary doctors in JeevMitra.",
-            14, "#607D79", false
-        );
-
-        HBox stats = new HBox(15,
-            createCard("Total Veterinarians", totalValue),
-            createCard("Available Doctors", availableValue),
-            createCard("Unavailable Doctors", unavailableValue)
-        );
-
-        for (javafx.scene.Node node : stats.getChildren()) {
-            HBox.setHgrow(node, Priority.ALWAYS);
+        GridPane stats = new GridPane();
+        stats.setHgap(14);
+        stats.setMaxWidth(Double.MAX_VALUE);
+        for (int i = 0; i < 3; i++) {
+            ColumnConstraints cc = new ColumnConstraints();
+            cc.setPercentWidth(33.3333);
+            cc.setHgrow(Priority.ALWAYS);
+            stats.getColumnConstraints().add(cc);
         }
+        VBox cTot = AdminUiStyle.statCard("Total Veterinarians", totalValue, "#0F766E", null);
+        VBox cAvail = AdminUiStyle.statCard("Available Doctors", availableValue, "#16A34A", null);
+        VBox cUnavail = AdminUiStyle.statCard("Unavailable Doctors", unavailableValue, "#64748B", null);
+        stats.add(cTot, 0, 0);
+        stats.add(cAvail, 1, 0);
+        stats.add(cUnavail, 2, 0);
+        GridPane.setHgrow(cTot, Priority.ALWAYS);
+        GridPane.setHgrow(cAvail, Priority.ALWAYS);
+        GridPane.setHgrow(cUnavail, Priority.ALWAYS);
 
         searchField = new TextField();
-        searchField.setPromptText(
-            "Search by name, ID, email, specialty or location..."
-        );
-        searchField.setPrefHeight(40);
+        searchField.setPromptText("Search by name, ID, email, specialty or location...");
+        AdminUiStyle.styleInput(searchField);
 
         statusFilter = new ComboBox<>();
-        statusFilter.getItems().addAll(
-            "All Doctors", "Available", "Unavailable"
-        );
+        statusFilter.getItems().addAll("All Doctors", "Available", "Unavailable");
         statusFilter.setValue("All Doctors");
-        statusFilter.setPrefHeight(40);
+        statusFilter.setPrefWidth(140);
+        AdminUiStyle.styleInput(statusFilter);
 
         Button addButton = new Button("+ Add Veterinarian");
-        styleButton(addButton, green);
+        AdminUiStyle.stylePrimaryButton(addButton, AdminUiStyle.PRIMARY_TEAL, AdminUiStyle.DEEP_TEAL);
         addButton.setOnAction(e -> addDoctor());
 
         Button exportButton = new Button("Export CSV");
-        styleButton(exportButton, "#2876C7");
+        AdminUiStyle.stylePrimaryButton(exportButton, AdminUiStyle.SLATE_BLUE, AdminUiStyle.DEEP_TEAL);
         exportButton.setOnAction(e -> exportDoctors());
 
-        HBox tools = new HBox(
-            10, searchField, statusFilter, addButton, exportButton
-        );
+        HBox tools = new HBox(10, searchField, statusFilter, addButton, exportButton);
         tools.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(searchField, Priority.ALWAYS);
 
+        VBox toolsCard = new VBox(tools);
+        toolsCard.setPadding(new Insets(14, 18, 14, 18));
+        AdminUiStyle.styleWhiteCard(toolsCard);
+
         configureTable();
         table.setItems(filteredDoctors);
-        table.setColumnResizePolicy(
-            TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN
-        );
+        table.setColumnResizePolicy(TableView.UNCONSTRAINED_RESIZE_POLICY);
+        table.setMinWidth(0);
+        table.setMaxWidth(Double.MAX_VALUE);
         table.setPrefHeight(420);
         table.setMinHeight(300);
         table.setPlaceholder(new Label("No doctors found."));
+        AdminUiStyle.installTableDesign(table, 48);
 
-        Label tableTitle =
-                makeLabel("Registered Veterinarians", 20, green, true);
+        Label tableTitle = new Label("Registered Veterinarians");
+        tableTitle.setStyle("-fx-font-size:18px;-fx-font-weight:bold;-fx-text-fill:" + AdminUiStyle.DEEP_TEAL + ";");
+        Label tableSubtitle = new Label("View details, edit profiles and manage availability.");
+        tableSubtitle.setStyle("-fx-font-size:12.5px;-fx-text-fill:" + AdminUiStyle.MUTED_TEXT + ";");
 
-        Label tableSubtitle = makeLabel(
-            "View details, edit profiles and manage availability.",
-            13, "#607D79", false
-        );
+        VBox tableCard = new VBox(12, new VBox(2, tableTitle, tableSubtitle), table);
+        tableCard.setPadding(new Insets(18, 20, 18, 20));
+        tableCard.setMinWidth(0);
+        tableCard.setMaxWidth(Double.MAX_VALUE);
+        AdminUiStyle.styleWhiteCard(tableCard);
 
-        VBox tableCard = new VBox(
-            12, tableTitle, tableSubtitle, table
-        );
-
-        tableCard.setPadding(new Insets(20));
-        tableCard.setStyle(
-            "-fx-background-color: white;" +
-            "-fx-background-radius: 14;" +
-            "-fx-border-color: #E1ECE7;" +
-            "-fx-border-radius: 14;"
-        );
-
-        searchField.textProperty().addListener(
-            (obs, oldValue, newValue) -> applyFilters()
-        );
-
+        searchField.textProperty().addListener((obs, oldValue, newValue) -> applyFilters());
         statusFilter.setOnAction(e -> applyFilters());
-
         updateStatistics();
 
-        VBox registeredTabContent = new VBox(16, stats, tools, tableCard);
-        registeredTabContent.setPadding(new Insets(16, 0, 0, 0));
+        VBox registeredTabContent = new VBox(16, stats, toolsCard, tableCard);
         VBox.setVgrow(tableCard, Priority.ALWAYS);
 
-        Tab registeredTab = new Tab("Registered Veterinarians", registeredTabContent);
-        registeredTab.setClosable(false);
-
         VBox approvalsTabContent = buildDoctorApprovalsTab();
-        Tab approvalsTab = new Tab("Pending Doctor Approvals", approvalsTabContent);
-        approvalsTab.setClosable(false);
 
-        TabPane tabs = new TabPane(registeredTab, approvalsTab);
-        tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
-        tabs.setStyle("-fx-background-color: transparent;");
-        tabs.getSelectionModel().selectedItemProperty().addListener((obs, oldTab, newTab) -> {
-            if (newTab == approvalsTab) {
+        // Modern segmented pill-style tab buttons with FadeTransition
+        Button regTabBtn = new Button("Registered Veterinarians");
+        Button appTabBtn = new Button("Pending Doctor Approvals");
+        regTabBtn.setPrefHeight(38);
+        appTabBtn.setPrefHeight(38);
+        regTabBtn.setFocusTraversable(false);
+        appTabBtn.setFocusTraversable(false);
+        AdminUiStyle.attachHoverScale(regTabBtn, 1.025);
+        AdminUiStyle.attachHoverScale(appTabBtn, 1.025);
+
+        HBox tabStrip = new HBox(8, regTabBtn, appTabBtn);
+        tabStrip.setAlignment(Pos.CENTER_LEFT);
+        tabStrip.setPadding(new Insets(5));
+        tabStrip.setMaxWidth(Region.USE_PREF_SIZE);
+        tabStrip.setStyle("-fx-background-color:#E6F0F2;-fx-border-color:#CBDCE0;-fx-border-width:1.1;"
+                + "-fx-border-radius:12;-fx-background-radius:12;");
+        tabStrip.setEffect(new DropShadow(8, 0, 2, Color.rgb(15, 76, 92, 0.08)));
+
+        StackPane tabContentHost = new StackPane(registeredTabContent);
+        tabContentHost.setAlignment(Pos.TOP_LEFT);
+        tabContentHost.setMaxWidth(Double.MAX_VALUE);
+
+        final int[] activeTab = {0};
+        Runnable applyTabStyles = () -> {
+            styleVetTabButton(regTabBtn, activeTab[0] == 0);
+            styleVetTabButton(appTabBtn, activeTab[0] == 1);
+        };
+        applyTabStyles.run();
+
+        java.util.function.IntConsumer switchTab = idx -> {
+            if (activeTab[0] == idx) return;
+            activeTab[0] = idx;
+            applyTabStyles.run();
+            Node next = idx == 0 ? registeredTabContent : approvalsTabContent;
+            next.setOpacity(0.0);
+            tabContentHost.getChildren().setAll(next);
+            FadeTransition ft = new FadeTransition(Duration.millis(200), next);
+            ft.setFromValue(0.0);
+            ft.setToValue(1.0);
+            ft.play();
+            if (idx == 1) {
                 loadPendingDoctorRequests();
             }
-        });
+        };
+        regTabBtn.setOnAction(e -> switchTab.accept(0));
+        appTabBtn.setOnAction(e -> switchTab.accept(1));
 
-        getChildren().addAll(backButton, heading, subtitle, tabs);
-        VBox.setVgrow(tabs, Priority.ALWAYS);
+        getChildren().addAll(headerCard, tabStrip, tabContentHost);
+        VBox.setVgrow(tabContentHost, Priority.ALWAYS);
 
         loadPendingDoctorRequests();
+    }
+
+    private void styleVetTabButton(Button b, boolean active) {
+        if (active) {
+            b.setStyle("-fx-background-color:" + AdminUiStyle.DEEP_TEAL + ";-fx-text-fill:#FFFFFF;"
+                    + "-fx-border-color:" + AdminUiStyle.DEEP_TEAL + ";-fx-border-width:1.1;"
+                    + "-fx-font-size:13px;-fx-font-weight:bold;-fx-padding:0 18;"
+                    + "-fx-background-radius:9;-fx-border-radius:9;-fx-cursor:hand;");
+            b.setEffect(new DropShadow(8, 0, 2, Color.rgb(15, 76, 92, 0.22)));
+        } else {
+            b.setStyle("-fx-background-color:#FFFFFF;-fx-text-fill:" + AdminUiStyle.DEEP_TEAL + ";"
+                    + "-fx-border-color:#CBDCE0;-fx-border-width:1.1;"
+                    + "-fx-font-size:13px;-fx-font-weight:bold;-fx-padding:0 18;"
+                    + "-fx-background-radius:9;-fx-border-radius:9;-fx-cursor:hand;");
+            b.setEffect(null);
+        }
     }
 
     private VBox buildDoctorApprovalsTab() {
@@ -252,15 +296,11 @@ public class VeterinariansPage extends VBox {
         pendingTable.setPrefHeight(400);
         pendingTable.setMinHeight(280);
         pendingTable.setPlaceholder(new Label("No pending doctor registration requests."));
+        AdminUiStyle.installTableDesign(pendingTable, 48);
 
         VBox card = new VBox(12, sectionTitle, sectionSubtitle, toolbar, pendingStatusLabel, pendingTable);
-        card.setPadding(new Insets(20));
-        card.setStyle(
-            "-fx-background-color: white;" +
-            "-fx-background-radius: 14;" +
-            "-fx-border-color: #E1ECE7;" +
-            "-fx-border-radius: 14;"
-        );
+        card.setPadding(new Insets(18, 20, 18, 20));
+        AdminUiStyle.styleWhiteCard(card);
         VBox.setVgrow(pendingTable, Priority.ALWAYS);
 
         VBox wrapper = new VBox(16, statsRow, card);
@@ -533,57 +573,48 @@ public class VeterinariansPage extends VBox {
                 @Override
                 protected void updateItem(String status, boolean empty) {
                     super.updateItem(status, empty);
-
                     if (empty || status == null) {
                         setText(null);
-                        setStyle("");
+                        setGraphic(null);
                     } else {
-                        setText(status);
-                        setStyle(status.equals("Available")
-                            ? "-fx-text-fill: #16804A; -fx-font-weight: bold;"
-                            : "-fx-text-fill: #C25B48; -fx-font-weight: bold;");
+                        boolean avail = "Available".equalsIgnoreCase(status);
+                        setText(null);
+                        setGraphic(AdminUiStyle.pillBadge(status,
+                                avail ? "#DCFCE7" : "#FEE2E2",
+                                avail ? "#166534" : "#991B1B"));
+                        setAlignment(Pos.CENTER_LEFT);
                     }
                 }
             }
         );
 
-        TableColumn<Veterinarian, Void> actionsCol =
-                new TableColumn<>("Actions");
-
+        TableColumn<Veterinarian, Void> actionsCol = new TableColumn<>("Actions");
         actionsCol.setCellFactory(column ->
             new TableCell<Veterinarian, Void>() {
-
                 private final Button viewButton = new Button("View");
                 private final Button editButton = new Button("Edit");
                 private final Button statusButton = new Button();
                 private final Button deleteButton = new Button("Delete");
-
-                private final HBox buttons = new HBox(
-                    5, viewButton, editButton,
-                    statusButton, deleteButton
-                );
-
+                private final HBox buttons = new HBox(5, viewButton, editButton, statusButton, deleteButton);
                 {
-                    styleButton(viewButton, "#2876C7");
-                    styleButton(editButton, green);
-                    styleButton(statusButton, "#B7791F");
-                    styleButton(deleteButton, "#B93838");
+                    buttons.setAlignment(Pos.CENTER_LEFT);
+                    AdminUiStyle.styleRowButton(viewButton, AdminUiStyle.ACCENT_BLUE);
+                    AdminUiStyle.styleRowButton(editButton, AdminUiStyle.PRIMARY_TEAL);
+                    AdminUiStyle.styleRowButton(statusButton, AdminUiStyle.WARNING_AMBER);
+                    AdminUiStyle.styleRowButton(deleteButton, AdminUiStyle.ERROR_CORAL);
 
                     viewButton.setOnAction(e -> {
                         Veterinarian d = getDoctor();
                         if (d != null) showDetails(d);
                     });
-
                     editButton.setOnAction(e -> {
                         Veterinarian d = getDoctor();
                         if (d != null) editDoctor(d);
                     });
-
                     statusButton.setOnAction(e -> {
                         Veterinarian d = getDoctor();
                         if (d != null) changeAvailability(d);
                     });
-
                     deleteButton.setOnAction(e -> {
                         Veterinarian d = getDoctor();
                         if (d != null) deleteDoctor(d);
@@ -591,42 +622,32 @@ public class VeterinariansPage extends VBox {
                 }
 
                 private Veterinarian getDoctor() {
-                    if (getIndex() < 0 ||
-                        getIndex() >= getTableView().getItems().size()) {
-                        return null;
-                    }
-
+                    if (getIndex() < 0 || getIndex() >= getTableView().getItems().size()) return null;
                     return getTableView().getItems().get(getIndex());
                 }
 
                 @Override
                 protected void updateItem(Void item, boolean empty) {
                     super.updateItem(item, empty);
-
                     Veterinarian d = empty ? null : getDoctor();
-
                     if (d == null) {
                         setGraphic(null);
                     } else {
-                        statusButton.setText(
-                            d.getStatus().equals("Available")
-                                ? "Set Busy" : "Set Available"
-                        );
-
+                        statusButton.setText(d.getStatus().equals("Available") ? "Set Busy" : "Set Available");
                         setGraphic(buttons);
                     }
                 }
             }
         );
 
-        idCol.setMinWidth(75);
-        nameCol.setMinWidth(135);
-        emailCol.setMinWidth(150);
-        phoneCol.setMinWidth(105);
-        specialtyCol.setMinWidth(120);
-        locationCol.setMinWidth(90);
-        statusCol.setMinWidth(105);
-        actionsCol.setMinWidth(280);
+        idCol.setPrefWidth(78); idCol.setMinWidth(72);
+        nameCol.setPrefWidth(135); nameCol.setMinWidth(120);
+        emailCol.setPrefWidth(155); emailCol.setMinWidth(135);
+        phoneCol.setPrefWidth(100); phoneCol.setMinWidth(95);
+        specialtyCol.setPrefWidth(112); specialtyCol.setMinWidth(100);
+        locationCol.setPrefWidth(82); locationCol.setMinWidth(74);
+        statusCol.setPrefWidth(102); statusCol.setMinWidth(94);
+        actionsCol.setPrefWidth(322); actionsCol.setMinWidth(308);
 
         table.getColumns().addAll(
             idCol, nameCol, emailCol, phoneCol,

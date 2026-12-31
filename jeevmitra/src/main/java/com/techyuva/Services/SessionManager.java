@@ -1,6 +1,11 @@
 package com.techyuva.Services;
 
+import com.techyuva.model.UserProfile;
+
+import javafx.scene.image.Image;
+
 import java.time.Instant;
+import java.util.function.Supplier;
 
 /**
  * In-memory session manager for the currently authenticated user.
@@ -17,6 +22,9 @@ public class SessionManager {
     private String refreshToken;
     private long expiresAtEpochSeconds;
     private String role;
+    private UserProfile currentProfile;
+    private String cachedProfileImageKey;
+    private Image cachedProfileImage;
 
     private SessionManager() {
         // Singleton
@@ -24,6 +32,29 @@ public class SessionManager {
 
     public static SessionManager getInstance() {
         return INSTANCE;
+    }
+
+    /**
+     * Populates the session directly from a FirebaseAuthService.AuthResponse and verified UserProfile.
+     */
+    public synchronized void setSession(FirebaseAuthService.AuthResponse response, UserProfile profile) {
+        if (response == null) {
+            throw new IllegalArgumentException("AuthResponse must not be null.");
+        }
+        String profileRole = profile != null ? profile.getRole() : null;
+        String resolvedName = profile != null && profile.getDisplayName() != null && !profile.getDisplayName().isBlank()
+                ? profile.getDisplayName()
+                : response.getDisplayName();
+        setSession(
+                response.getLocalId(),
+                response.getEmail(),
+                resolvedName,
+                response.getIdToken(),
+                response.getRefreshToken(),
+                response.getExpiresInSeconds(),
+                profileRole
+        );
+        this.currentProfile = profile;
     }
 
     /**
@@ -114,6 +145,55 @@ public class SessionManager {
         return role;
     }
 
+    public synchronized UserProfile getCurrentProfile() {
+        return currentProfile;
+    }
+
+    public synchronized void updateCurrentProfile(UserProfile profile) {
+        String prevUid = this.currentProfile != null ? this.currentProfile.getUid() : this.currentUser;
+        String newUid = profile != null ? profile.getUid() : this.currentUser;
+        String prevUrl = this.currentProfile != null ? this.currentProfile.getProfileImageUrl() : null;
+        String newUrl = profile != null ? profile.getProfileImageUrl() : null;
+        this.currentProfile = profile;
+        if (profile != null && profile.getDisplayName() != null && !profile.getDisplayName().isBlank()) {
+            this.displayName = profile.getDisplayName().trim();
+        }
+        if ((prevUid != null && !prevUid.equals(newUid)) || (prevUrl != null && !prevUrl.equals(newUrl))) {
+            this.cachedProfileImageKey = null;
+            this.cachedProfileImage = null;
+        }
+    }
+
+    /**
+     * Returns a user-scoped cached JavaFX Image for the current user's profile avatar
+     * so switching dashboards never re-downloads or flickers the image.
+     * Automatically invalidated when UID or URL changes, and cleared on logout.
+     */
+    public synchronized Image getOrLoadProfileImage(
+            String imageUrl, double width, double height, Supplier<Image> fallbackSupplier
+    ) {
+        String cleanUrl = imageUrl == null ? "" : imageUrl.trim();
+        if (cleanUrl.isEmpty()) {
+            return fallbackSupplier != null ? fallbackSupplier.get() : null;
+        }
+        String uid = currentUser == null ? "" : currentUser.trim();
+        String key = uid + "|" + cleanUrl + "|" + (int) Math.round(width) + "x" + (int) Math.round(height);
+        if (key.equals(cachedProfileImageKey) && cachedProfileImage != null && !cachedProfileImage.isError()) {
+            return cachedProfileImage;
+        }
+        try {
+            Image loaded = new Image(cleanUrl, width, height, false, true, true);
+            if (!loaded.isError()) {
+                cachedProfileImageKey = key;
+                cachedProfileImage = loaded;
+                return loaded;
+            }
+        } catch (Exception ignored) {
+            // Fall through to default avatar
+        }
+        return fallbackSupplier != null ? fallbackSupplier.get() : null;
+    }
+
     /**
      * Returns true only when a UID and ID token are present and the token has not expired.
      */
@@ -138,5 +218,9 @@ public class SessionManager {
         this.refreshToken = null;
         this.expiresAtEpochSeconds = 0L;
         this.role = null;
+        this.currentProfile = null;
+        this.cachedProfileImageKey = null;
+        this.cachedProfileImage = null;
+        FirestoreRequestGuard.getInstance().clearAll();
     }
 }

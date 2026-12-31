@@ -1,19 +1,30 @@
 package com.techyuva.view.User;
 
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
+import com.techyuva.Services.CloudinaryService;
+import com.techyuva.Services.FirebaseAuthService;
+import com.techyuva.Services.SessionManager;
+import com.techyuva.controller.usercontroller.UserController;
+import com.techyuva.model.SearchResultItem;
+import com.techyuva.model.SearchResultItem.Category;
+import com.techyuva.model.UserProfile;
+
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
+import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ScrollPane;
-import javafx.scene.control.Separator;
 import javafx.scene.control.TextField;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -33,6 +44,7 @@ import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
+import javafx.stage.FileChooser;
 
 public class ProfilePage {
 
@@ -44,7 +56,13 @@ public class ProfilePage {
     private static final Color BORDER = Color.web("#d7ebe2");
     private static final Color PAGE_BG = Color.web("#f3faf6");
 
+    private final UserController userController = new UserController();
+
+    private static final List<SearchResultItem> SHARED_PET_SNAPSHOT = new ArrayList<>();
+
     private final List<Pet> pets = new ArrayList<>();
+    private String highlightedPetName;
+    private ScrollPane mainScrollPane;
     private VBox petsList;
     private VBox activityList;
     private Label petCountLabel;
@@ -54,11 +72,31 @@ public class ProfilePage {
     private Label sectionTitle;
     private VBox mainPetCard;
 
-    private String userName = "Mayur Gaikwad";
-    private String userEmail = "mayurgaikwad@example.com";
-    private String userPhone = "+91 98765 43210";
-    private String userAddress = "Ahmadnagar, Maharashtra";
-    private String userBirthDate = "09 March 2005";
+    // Live profile UI bindings backed by Firestore users/{uid}
+    private BorderPaneHolder holderRef;
+    private Label nameLabel;
+    private Label emailLabel;
+    private Label phoneLabel;
+    private Label addressLabel;
+    private Label statusInfoLabel;
+    private Label memberSinceValueLabel;
+    private Label accountTypeValueLabel;
+    private StackPane avatarContainer;
+    private Label avatarInitialsLabel;
+    private ImageView avatarImageView;
+    private HBox loadingBar;
+    private Label loadingLabel;
+    private Button editProfileButton;
+    private Button changePasswordButton;
+
+    private String userName = "";
+    private String userEmail = "";
+    private String userPhone = "";
+    private String userAddress = "";
+    private String userStatus = "";
+    private String userRole = "";
+    private String userCreatedAt = "";
+    private String userProfileImageUrl = "";
 
     public ProfilePage() {
         pets.add(new Pet("Bruno", "Dog", "2 years", "Dog Food (200g)",
@@ -67,15 +105,73 @@ public class ProfilePage {
                 "09:00 AM", "Vaccinated", "/assets/img/adoption/misty.jpg"));
         pets.add(new Pet("Rocky", "Dog", "3 years", "Puppy Food (150g)",
                 "12:00 PM", "Under Treatment", "/assets/img/adoption/rocky.jpg"));
+        syncSharedPetSnapshot();
+        seedFromSession();
+    }
+
+    /**
+     * Returns live search items built from the user's current pets in ProfilePage
+     * (updated whenever pets are loaded, added, edited, or deleted).
+     */
+    public static List<SearchResultItem> getRegisteredPetSearchItems() {
+        synchronized (SHARED_PET_SNAPSHOT) {
+            return new ArrayList<>(SHARED_PET_SNAPSHOT);
+        }
+    }
+
+    private void syncSharedPetSnapshot() {
+        synchronized (SHARED_PET_SNAPSHOT) {
+            SHARED_PET_SNAPSHOT.clear();
+            for (Pet pet : pets) {
+                String subtitle = pet.type + " • " + pet.age + " • " + pet.status;
+                String keywords = pet.name + " " + pet.type + " " + pet.age + " " + pet.food + " " + pet.status + " pet";
+                SHARED_PET_SNAPSHOT.add(new SearchResultItem(
+                        Category.MY_PET, pet.name, pet.name, subtitle, "🐾", keywords
+                ));
+            }
+        }
+    }
+
+    private void seedFromSession() {
+        SessionManager session = SessionManager.getInstance();
+        UserProfile profile = session.getCurrentProfile();
+        if (profile != null) {
+            applyProfileData(profile);
+        } else {
+            userName = safe(session.getDisplayName());
+            userEmail = safe(session.getEmail());
+            userRole = safe(session.getRole());
+        }
+    }
+
+    private void applyProfileData(UserProfile profile) {
+        if (profile == null) return;
+        userName = safe(profile.getFullName() != null && !profile.getFullName().isBlank()
+                ? profile.getFullName() : profile.getDisplayName());
+        userEmail = safe(profile.getEmail());
+        userPhone = safe(profile.getMobileNumber());
+        userAddress = safe(profile.getAddress());
+        userStatus = safe(profile.getAccountStatus());
+        userRole = safe(profile.getRole());
+        userCreatedAt = safe(profile.getCreatedAt());
+        userProfileImageUrl = safe(profile.getProfileImageUrl());
     }
 
     public Scene getProfileScene(Runnable backToHome) {
-        BorderPaneHolder holder = new BorderPaneHolder();
+        return getProfileScene(backToHome, null);
+    }
+
+    /**
+     * Opens ProfilePage and optionally highlights & scrolls to the specified pet row.
+     */
+    public Scene getProfileScene(Runnable backToHome, String highlightPetName) {
+        this.highlightedPetName = highlightPetName;
+        holderRef = new BorderPaneHolder();
 
         VBox sidebar = Sidebar.create("Profile");
-        sidebar.setPrefWidth(260);
-        sidebar.setMinWidth(260);
-        holder.setLeft(sidebar);
+        holderRef.setLeft(sidebar);
+
+        loadingBar = createLoadingBar();
 
         VBox page = new VBox(14);
         page.setPadding(new Insets(16));
@@ -83,19 +179,159 @@ public class ProfilePage {
 
         page.getChildren().addAll(
                 createHeader(backToHome),
+                loadingBar,
                 createProfileOverview(),
                 createTabs(),
                 createMainContent()
         );
 
-        ScrollPane scroll = new ScrollPane(page);
-        scroll.setFitToWidth(true);
-        scroll.setPannable(true);
-        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scroll.setBackground(Background.EMPTY);
-        holder.setCenter(scroll);
+        mainScrollPane = new ScrollPane(page);
+        mainScrollPane.setFitToWidth(true);
+        mainScrollPane.setPannable(true);
+        mainScrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        mainScrollPane.setBackground(Background.EMPTY);
+        holderRef.setCenter(mainScrollPane);
 
-        return new Scene(holder.root, 1300, 760);
+        refreshProfileUI();
+        fetchProfileFromFirestore();
+
+        if (highlightPetName != null && !highlightPetName.isBlank()) {
+            Platform.runLater(() -> scrollToHighlightedPet(page));
+        }
+
+        return com.techyuva.view.Login.NavigationManager.createSizedScene(holderRef.root);
+    }
+
+    private void scrollToHighlightedPet(VBox page) {
+        if (mainScrollPane == null || petsList == null || highlightedPetName == null) return;
+        for (Node child : petsList.getChildren()) {
+            Object tag = child.getUserData();
+            if (tag instanceof String name && name.equalsIgnoreCase(highlightedPetName.trim())) {
+                double pageHeight = page.getBoundsInLocal().getHeight();
+                double nodeY = child.localToScene(0, 0).getY() - page.localToScene(0, 0).getY();
+                double viewportH = mainScrollPane.getViewportBounds().getHeight();
+                double maxScroll = Math.max(1.0, pageHeight - viewportH);
+                mainScrollPane.setVvalue(Math.max(0.0, Math.min(1.0, (nodeY - 40.0) / maxScroll)));
+                break;
+            }
+        }
+    }
+
+    private HBox createLoadingBar() {
+        ProgressIndicator spinner = new ProgressIndicator();
+        spinner.setPrefSize(18, 18);
+        spinner.setMaxSize(18, 18);
+        loadingLabel = label("Loading profile...", 12, true, GREEN);
+        HBox bar = new HBox(10, spinner, loadingLabel);
+        bar.setAlignment(Pos.CENTER_LEFT);
+        bar.setPadding(new Insets(8, 14, 8, 14));
+        bar.setBackground(background(PALE_GREEN, 10));
+        bar.setBorder(border(BORDER, 10, 1));
+        bar.setVisible(false);
+        bar.setManaged(false);
+        return bar;
+    }
+
+    private void setBusy(boolean busy, String message) {
+        if (loadingBar != null) {
+            loadingBar.setVisible(busy);
+            loadingBar.setManaged(busy);
+        }
+        if (loadingLabel != null && message != null) {
+            loadingLabel.setText(message);
+        }
+        if (editProfileButton != null) {
+            editProfileButton.setDisable(busy);
+        }
+        if (changePasswordButton != null) {
+            changePasswordButton.setDisable(busy);
+        }
+    }
+
+    private void fetchProfileFromFirestore() {
+        if (!SessionManager.getInstance().isAuthenticated()) {
+            return;
+        }
+        setBusy(true, "Syncing your profile from Firebase...");
+        userController.loadCurrentUserProfile()
+                .whenComplete((profile, error) -> Platform.runLater(() -> {
+                    setBusy(false, "");
+                    if (error != null) {
+                        System.err.println("[ProfilePage] Could not refresh profile: "
+                                + FirebaseAuthService.extractUserMessage(error));
+                        return;
+                    }
+                    applyProfileData(profile);
+                    refreshProfileUI();
+                    refreshSidebar();
+                }));
+    }
+
+    private void refreshSidebar() {
+        if (holderRef != null) {
+            VBox sidebar = Sidebar.create("Profile");
+            sidebar.setPrefWidth(260);
+            sidebar.setMinWidth(260);
+            holderRef.setLeft(sidebar);
+        }
+    }
+
+    private void refreshProfileUI() {
+        if (nameLabel != null) {
+            nameLabel.setText(userName.isBlank() ? "JeevMitra User" : userName);
+        }
+        if (emailLabel != null) {
+            emailLabel.setText("✉   " + (userEmail.isBlank() ? "Not available" : userEmail));
+        }
+        if (phoneLabel != null) {
+            phoneLabel.setText("☎   " + (userPhone.isBlank() ? "Add mobile number" : userPhone));
+        }
+        if (addressLabel != null) {
+            addressLabel.setText("⌖   " + (userAddress.isBlank() ? "Add your address" : userAddress));
+        }
+        if (statusInfoLabel != null) {
+            String statusText = userStatus.isBlank() ? "ACTIVE" : userStatus;
+            statusInfoLabel.setText("●   Status: " + statusText);
+        }
+        if (memberSinceValueLabel != null) {
+            memberSinceValueLabel.setText(formatMemberDate(userCreatedAt));
+        }
+        if (accountTypeValueLabel != null) {
+            accountTypeValueLabel.setText(UserProfile.friendlyRoleName(userRole.isBlank() ? UserProfile.ROLE_USER : userRole));
+        }
+        if (avatarInitialsLabel != null) {
+            avatarInitialsLabel.setText(computeInitials(userName, userEmail));
+        }
+        updateAvatarImage(userProfileImageUrl);
+    }
+
+    private void updateAvatarImage(String url) {
+        if (avatarImageView == null || avatarInitialsLabel == null) return;
+        if (url == null || url.isBlank()) {
+            avatarImageView.setImage(null);
+            avatarImageView.setVisible(false);
+            avatarInitialsLabel.setVisible(true);
+            return;
+        }
+        try {
+            Image img = new Image(url.trim(), 130, 130, false, true, true);
+            img.errorProperty().addListener((obs, o, isErr) -> {
+                if (isErr) {
+                    Platform.runLater(() -> {
+                        avatarImageView.setImage(null);
+                        avatarImageView.setVisible(false);
+                        avatarInitialsLabel.setVisible(true);
+                    });
+                }
+            });
+            avatarImageView.setImage(img);
+            avatarImageView.setVisible(true);
+            avatarInitialsLabel.setVisible(false);
+        } catch (Exception ex) {
+            avatarImageView.setImage(null);
+            avatarImageView.setVisible(false);
+            avatarInitialsLabel.setVisible(true);
+        }
     }
 
     private HBox createHeader(Runnable backToHome) {
@@ -111,13 +347,8 @@ public class ProfilePage {
         HBox photos = new HBox(8, dog, cat);
         photos.setAlignment(Pos.CENTER_RIGHT);
 
-        Button back = secondaryButton("← Back");
-        back.setOnAction(e -> {
-            if (backToHome != null) backToHome.run();
-        });
-
         Region spacer = spacer();
-        HBox header = new HBox(16, back, left, spacer, photos);
+        HBox header = new HBox(16, left, spacer, photos);
         header.setAlignment(Pos.CENTER_LEFT);
         header.setPadding(new Insets(16));
         header.setBackground(background(Color.web("#e2f5eb"), 18));
@@ -130,27 +361,40 @@ public class ProfilePage {
         identity.setPadding(new Insets(16));
         identity.setAlignment(Pos.CENTER_LEFT);
 
-        StackPane avatar = new StackPane();
+        avatarContainer = new StackPane();
         Circle avatarCircle = new Circle(65, Color.web("#d8eee3"));
-        Label initials = label("MG", 27, true, GREEN);
-        avatar.getChildren().addAll(avatarCircle, initials);
-        avatar.setMinWidth(130);
+        avatarInitialsLabel = label(computeInitials(userName, userEmail), 27, true, GREEN);
+        avatarImageView = new ImageView();
+        avatarImageView.setFitWidth(130);
+        avatarImageView.setFitHeight(130);
+        avatarImageView.setPreserveRatio(false);
+        avatarImageView.setSmooth(true);
+        avatarImageView.setClip(new Circle(65, 65, 65));
+        avatarImageView.setVisible(false);
+        avatarContainer.getChildren().addAll(avatarCircle, avatarInitialsLabel, avatarImageView);
+        avatarContainer.setMinSize(130, 130);
+        avatarContainer.setMaxSize(130, 130);
 
         VBox info = new VBox(8);
-        Label name = label(userName, 22, true, Color.web("#142c35"));
+        nameLabel = label(userName.isBlank() ? "JeevMitra User" : userName, 22, true, Color.web("#142c35"));
         Button editName = textButton("✎");
         editName.setOnAction(e -> showEditProfileDialog());
-        HBox nameLine = new HBox(8, name, editName);
+        HBox nameLine = new HBox(8, nameLabel, editName);
         nameLine.setAlignment(Pos.CENTER_LEFT);
+
+        emailLabel = label("✉   " + userEmail, 14, false, MUTED);
+        phoneLabel = label("☎   " + userPhone, 14, false, MUTED);
+        addressLabel = label("⌖   " + userAddress, 14, false, MUTED);
+        statusInfoLabel = label("●   Status: " + (userStatus.isBlank() ? "ACTIVE" : userStatus), 13, true, GREEN);
 
         info.getChildren().addAll(
                 nameLine,
-                label("✉   " + userEmail, 14, false, MUTED),
-                label("☎   " + userPhone, 14, false, MUTED),
-                label("⌖   " + userAddress, 14, false, MUTED),
-                label("▦   " + userBirthDate, 14, false, MUTED)
+                emailLabel,
+                phoneLabel,
+                addressLabel,
+                statusInfoLabel
         );
-        HBox identityContent = new HBox(16, avatar, info);
+        HBox identityContent = new HBox(16, avatarContainer, info);
         identityContent.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(info, Priority.ALWAYS);
         identity.getChildren().add(identityContent);
@@ -195,16 +439,29 @@ public class ProfilePage {
     }
 
     private HBox createProfileActions() {
-        Button edit = primaryButton("✎  Edit Profile");
-        edit.setOnAction(e -> showEditProfileDialog());
-        Button password = secondaryButton("▣  Change Password");
-        password.setOnAction(e -> showInfo("Change Password",
-                "Connect this button to your authentication/password update workflow."));
-        HBox actions = new HBox(10, edit, password);
+        editProfileButton = primaryButton("✎  Edit Profile");
+        editProfileButton.setOnAction(e -> showEditProfileDialog());
+        changePasswordButton = secondaryButton("▣  Change Password");
+        changePasswordButton.setOnAction(e -> handleChangePassword());
+        HBox actions = new HBox(10, editProfileButton, changePasswordButton);
         actions.setAlignment(Pos.CENTER);
-        HBox.setHgrow(edit, Priority.ALWAYS);
-        HBox.setHgrow(password, Priority.ALWAYS);
+        HBox.setHgrow(editProfileButton, Priority.ALWAYS);
+        HBox.setHgrow(changePasswordButton, Priority.ALWAYS);
         return actions;
+    }
+
+    private void handleChangePassword() {
+        setBusy(true, "Sending password reset email...");
+        userController.sendPasswordResetForCurrentUser()
+                .whenComplete((ignored, error) -> Platform.runLater(() -> {
+                    setBusy(false, "");
+                    if (error != null) {
+                        showError("Password Reset Failed", FirebaseAuthService.extractUserMessage(error));
+                        return;
+                    }
+                    showInfo("Password Reset Email Sent",
+                            "A password reset link has been sent to " + userEmail + ". Please check your inbox.");
+                }));
     }
 
     private HBox createTabs() {
@@ -274,6 +531,7 @@ public class ProfilePage {
     }
 
     private void refreshPetRows() {
+        syncSharedPetSnapshot();
         if (petsList == null) return;
         petsList.getChildren().clear();
         for (Pet pet : pets) petsList.getChildren().add(createPetRow(pet));
@@ -311,8 +569,16 @@ public class ProfilePage {
         HBox row = new HBox(12, photo, details, actions);
         row.setAlignment(Pos.CENTER_LEFT);
         row.setPadding(new Insets(9));
-        row.setBackground(background(Color.WHITE, 13));
-        row.setBorder(border(Color.web("#e0eee8"), 13, 1));
+        row.setUserData(pet.name);
+        boolean isHighlighted = highlightedPetName != null && !highlightedPetName.isBlank()
+                && highlightedPetName.trim().equalsIgnoreCase(pet.name);
+        if (isHighlighted) {
+            row.setBackground(background(PALE_GREEN, 13));
+            row.setBorder(border(Color.web("#145A43"), 13, 2.2));
+        } else {
+            row.setBackground(background(Color.WHITE, 13));
+            row.setBorder(border(Color.web("#e0eee8"), 13, 1));
+        }
         return row;
     }
 
@@ -346,12 +612,14 @@ public class ProfilePage {
 
     private VBox createAccountCard() {
         Label title = label("⚙  Account Information", 17, true, TEXT);
+        memberSinceValueLabel = label(formatMemberDate(userCreatedAt), 13, true, TEXT);
+        accountTypeValueLabel = label(
+                UserProfile.friendlyRoleName(userRole.isBlank() ? UserProfile.ROLE_USER : userRole), 13, true, TEXT);
+
         HBox member = new HBox(10, label("▦", 22, true, GREEN),
-                new VBox(3, label("Member Since", 11, false, MUTED),
-                        label("15 Sep 2024", 13, true, TEXT)));
+                new VBox(3, label("Member Since", 11, false, MUTED), memberSinceValueLabel));
         HBox accountType = new HBox(10, label("♛", 22, true, GREEN),
-                new VBox(3, label("Account Type", 11, false, MUTED),
-                        label("Regular User", 13, true, TEXT)));
+                new VBox(3, label("Account Type", 11, false, MUTED), accountTypeValueLabel));
         HBox row = new HBox(20, member, accountType);
         row.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(member, Priority.ALWAYS);
@@ -376,26 +644,109 @@ public class ProfilePage {
     }
 
     private void showEditProfileDialog() {
-        TextField name = new TextField(userName);
-        TextField email = new TextField(userEmail);
-        TextField phone = new TextField(userPhone);
-        TextField address = new TextField(userAddress);
+        if (!SessionManager.getInstance().isAuthenticated()) {
+            showError("Session Expired", "Please sign in again to edit your profile.");
+            return;
+        }
 
-        VBox form = new VBox(8,
-                label("Full Name", 12, true, TEXT), name,
-                label("Email", 12, true, TEXT), email,
-                label("Phone", 12, true, TEXT), phone,
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Edit Profile");
+        dialog.setHeaderText("Update your profile details and photo");
+
+        ButtonType saveButtonType = new ButtonType("Save Changes", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(saveButtonType, ButtonType.CANCEL);
+
+        TextField name = new TextField(userName);
+        name.setPromptText("Full Name");
+
+        TextField email = new TextField(userEmail);
+        email.setEditable(false);
+        email.setDisable(true);
+
+        TextField phone = new TextField(userPhone);
+        phone.setPromptText("Mobile Number (10-15 digits)");
+
+        TextField address = new TextField(userAddress);
+        address.setPromptText("Full Address");
+
+        final File[] chosenPhoto = new File[1];
+        ImageView preview = new ImageView();
+        preview.setFitWidth(72);
+        preview.setFitHeight(72);
+        preview.setPreserveRatio(false);
+        preview.setClip(new Circle(36, 36, 36));
+        if (avatarImageView != null && avatarImageView.getImage() != null) {
+            preview.setImage(avatarImageView.getImage());
+        }
+
+        Label photoFileLabel = new Label("Keep current photo");
+        photoFileLabel.setStyle("-fx-font-size:12px;-fx-text-fill:#607a76;");
+        photoFileLabel.setWrapText(true);
+
+        Button choosePhotoBtn = secondaryButton("Choose Profile Photo");
+        choosePhotoBtn.setOnAction(e -> {
+            FileChooser chooser = new FileChooser();
+            chooser.setTitle("Select Profile Photo");
+            chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(
+                    "Image Files", "*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp"));
+            File file = chooser.showOpenDialog(dialog.getDialogPane().getScene() == null
+                    ? null : dialog.getDialogPane().getScene().getWindow());
+            if (file != null) {
+                String validationErr = CloudinaryService.validateImageFile(file);
+                if (validationErr != null) {
+                    showError("Invalid Image", validationErr);
+                    return;
+                }
+                chosenPhoto[0] = file;
+                preview.setImage(new Image(file.toURI().toString(), 72, 72, false, true));
+                photoFileLabel.setText(file.getName());
+            }
+        });
+
+        HBox photoRow = new HBox(12, preview, new VBox(6, choosePhotoBtn, photoFileLabel));
+        photoRow.setAlignment(Pos.CENTER_LEFT);
+
+        VBox form = new VBox(9,
+                label("Profile Photo", 12, true, TEXT), photoRow,
+                label("Full Name *", 12, true, TEXT), name,
+                label("Email (read-only)", 12, true, TEXT), email,
+                label("Mobile Number", 12, true, TEXT), phone,
                 label("Address", 12, true, TEXT), address);
-        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
-        alert.setTitle("Edit Profile");
-        alert.setHeaderText("Update your profile details");
-        alert.getDialogPane().setContent(form);
-        alert.showAndWait().ifPresent(result -> {
-            userName = name.getText().trim();
-            userEmail = email.getText().trim();
-            userPhone = phone.getText().trim();
-            userAddress = address.getText().trim();
-            showInfo("Profile Updated", "Your updated details will appear when this page is refreshed.");
+        form.setPrefWidth(390);
+        form.setPadding(new Insets(10, 4, 4, 4));
+        dialog.getDialogPane().setContent(form);
+
+        dialog.showAndWait().ifPresent(result -> {
+            if (result != saveButtonType) {
+                return;
+            }
+            String newName = name.getText().trim();
+            String newPhone = phone.getText().trim();
+            String newAddress = address.getText().trim();
+            File newPhoto = chosenPhoto[0];
+
+            String validationError = UserController.validateProfileUpdate(newName, newPhone, newPhoto);
+            if (validationError != null) {
+                showError("Invalid Details", validationError);
+                return;
+            }
+
+            setBusy(true, newPhoto != null
+                    ? "Uploading photo to Cloudinary & saving profile..."
+                    : "Saving profile changes to Firebase...");
+
+            userController.updateCurrentUserProfile(newName, newPhone, newAddress, newPhoto)
+                    .whenComplete((updatedProfile, error) -> Platform.runLater(() -> {
+                        setBusy(false, "");
+                        if (error != null) {
+                            showError("Profile Update Failed", FirebaseAuthService.extractUserMessage(error));
+                            return;
+                        }
+                        applyProfileData(updatedProfile);
+                        refreshProfileUI();
+                        refreshSidebar();
+                        showInfo("Profile Updated", "Your profile has been saved to Firebase Firestore.");
+                    }));
         });
     }
 
@@ -466,6 +817,34 @@ public class ProfilePage {
         alert.setHeaderText(null);
         alert.setContentText(message);
         alert.showAndWait();
+    }
+
+    private void showError(String title, String message) {
+        Alert alert = new Alert(Alert.AlertType.ERROR);
+        alert.setTitle(title);
+        alert.setHeaderText(title);
+        alert.setContentText(message);
+        alert.showAndWait();
+    }
+
+    private static String safe(String value) {
+        return value == null ? "" : value.trim();
+    }
+
+    private static String computeInitials(String name, String email) {
+        String source = (name != null && !name.isBlank()) ? name.trim() : (email != null ? email.trim() : "JM");
+        String[] parts = source.split("\\s+");
+        if (parts.length >= 2 && !parts[0].isEmpty() && !parts[1].isEmpty()) {
+            return ("" + parts[0].charAt(0) + parts[1].charAt(0)).toUpperCase();
+        }
+        return source.length() >= 2 ? source.substring(0, 2).toUpperCase() : source.toUpperCase();
+    }
+
+    private static String formatMemberDate(String iso) {
+        if (iso == null || iso.isBlank()) {
+            return "Active Member";
+        }
+        return iso.length() >= 10 ? iso.substring(0, 10) : iso;
     }
 
     private Button primaryButton(String text) {

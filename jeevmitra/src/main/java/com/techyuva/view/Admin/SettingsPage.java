@@ -25,47 +25,62 @@ public class SettingsPage extends VBox {
 
     public SettingsPage(Runnable backAction) {
 
-        setSpacing(20);
-        setPadding(new Insets(25));
-        setStyle("-fx-background-color: " + background + ";");
+        setSpacing(16);
+        setPadding(new Insets(22, 26, 26, 26));
+        setFillWidth(true);
+        setStyle("-fx-background-color: " + AdminUiStyle.LIGHT_BG + ";");
 
         Label title = new Label("Settings");
         title.setStyle(
-            "-fx-font-size: 28px;" +
+            "-fx-font-size: 27px;" +
             "-fx-font-weight: bold;" +
-            "-fx-text-fill: " + darkGreen + ";"
+            "-fx-text-fill: " + AdminUiStyle.DEEP_TEAL + ";"
         );
 
         Label subtitle = new Label(
             "Manage your JeevMitra admin account and application preferences."
         );
         subtitle.setStyle(
-            "-fx-font-size: 13px; -fx-text-fill: #64748B;"
+            "-fx-font-size: 13px; -fx-text-fill: " + AdminUiStyle.MUTED_TEXT + ";"
         );
 
-        Button backButton = new Button("← Back to Admin Dashboard");
-        backButton.setStyle(buttonStyle());
-        backButton.setOnAction(e -> backAction.run());
-
-        VBox heading = new VBox(8, title, subtitle, backButton);
+        // Back button removed per redesign requirements (sidebar navigation unchanged)
+        VBox headerCard = new VBox(4, title, subtitle);
+        headerCard.setPadding(new Insets(18, 22, 18, 22));
+        AdminUiStyle.styleWhiteCard(headerCard);
 
         // ADMIN PROFILE
         nameField = new TextField("Admin");
         emailField = new TextField("admin@jeevmitra.com");
         phoneField = new TextField("");
-
         phoneField.setPromptText("Enter phone number");
+        AdminUiStyle.styleInput(nameField);
+        AdminUiStyle.styleInput(emailField);
+        AdminUiStyle.styleInput(phoneField);
 
         GridPane profileGrid = new GridPane();
-        profileGrid.setHgap(15);
-        profileGrid.setVgap(12);
+        profileGrid.setHgap(18);
+        profileGrid.setVgap(14);
+        ColumnConstraints pc1 = new ColumnConstraints();
+        pc1.setPercentWidth(50);
+        pc1.setHgrow(Priority.ALWAYS);
+        ColumnConstraints pc2 = new ColumnConstraints();
+        pc2.setPercentWidth(50);
+        pc2.setHgrow(Priority.ALWAYS);
+        profileGrid.getColumnConstraints().addAll(pc1, pc2);
 
-        profileGrid.addRow(0, new Label("Admin Name:"), nameField);
-        profileGrid.addRow(1, new Label("Email Address:"), emailField);
-        profileGrid.addRow(2, new Label("Phone Number:"), phoneField);
+        VBox nameBox = labeledField("Admin Name", nameField);
+        VBox emailBox = labeledField("Email Address", emailField);
+        VBox phoneBox = labeledField("Phone Number", phoneField);
+        profileGrid.add(nameBox, 0, 0);
+        profileGrid.add(emailBox, 1, 0);
+        profileGrid.add(phoneBox, 0, 1);
+        GridPane.setHgrow(nameBox, Priority.ALWAYS);
+        GridPane.setHgrow(emailBox, Priority.ALWAYS);
+        GridPane.setHgrow(phoneBox, Priority.ALWAYS);
 
         Button saveProfileButton = new Button("Save Profile");
-        saveProfileButton.setStyle(buttonStyle());
+        AdminUiStyle.stylePrimaryButton(saveProfileButton, AdminUiStyle.PRIMARY_TEAL, AdminUiStyle.DEEP_TEAL);
         saveProfileButton.setOnAction(e -> saveProfile());
 
         VBox profileCard = createCard(
@@ -94,6 +109,12 @@ public class SettingsPage extends VBox {
         appointmentNotifications.setSelected(true);
         emailNotifications.setSelected(false);
 
+        for (CheckBox cb : new CheckBox[]{
+                rescueNotifications, complaintNotifications,
+                appointmentNotifications, emailNotifications}) {
+            cb.setStyle("-fx-font-size:13px;-fx-text-fill:" + AdminUiStyle.DARK_TEXT + ";-fx-cursor:hand;");
+        }
+
         VBox notificationOptions = new VBox(
             12,
             rescueNotifications,
@@ -101,11 +122,12 @@ public class SettingsPage extends VBox {
             appointmentNotifications,
             emailNotifications
         );
+        notificationOptions.setPadding(new Insets(4, 0, 4, 0));
 
         Button saveNotificationsButton = new Button(
             "Save Notifications"
         );
-        saveNotificationsButton.setStyle(buttonStyle());
+        AdminUiStyle.stylePrimaryButton(saveNotificationsButton, AdminUiStyle.PRIMARY_TEAL, AdminUiStyle.DEEP_TEAL);
         saveNotificationsButton.setOnAction(e ->
             showMessage(
                 "Notifications",
@@ -123,29 +145,36 @@ public class SettingsPage extends VBox {
         // SECURITY SETTINGS
         PasswordField currentPassword = new PasswordField();
         currentPassword.setPromptText("Current password");
+        AdminUiStyle.styleInput(currentPassword);
 
         PasswordField newPassword = new PasswordField();
         newPassword.setPromptText("New password");
+        AdminUiStyle.styleInput(newPassword);
 
         PasswordField confirmPassword = new PasswordField();
         confirmPassword.setPromptText("Confirm new password");
+        AdminUiStyle.styleInput(confirmPassword);
 
         GridPane securityGrid = new GridPane();
-        securityGrid.setHgap(15);
-        securityGrid.setVgap(12);
+        securityGrid.setHgap(18);
+        securityGrid.setVgap(14);
+        ColumnConstraints sc1 = new ColumnConstraints();
+        sc1.setPercentWidth(50);
+        sc1.setHgrow(Priority.ALWAYS);
+        ColumnConstraints sc2 = new ColumnConstraints();
+        sc2.setPercentWidth(50);
+        sc2.setHgrow(Priority.ALWAYS);
+        securityGrid.getColumnConstraints().addAll(sc1, sc2);
 
-        securityGrid.addRow(
-            0, new Label("Current Password:"), currentPassword
-        );
-        securityGrid.addRow(
-            1, new Label("New Password:"), newPassword
-        );
-        securityGrid.addRow(
-            2, new Label("Confirm Password:"), confirmPassword
-        );
+        VBox curPwBox = labeledField("Current Password", currentPassword);
+        VBox newPwBox = labeledField("New Password", newPassword);
+        VBox cfmPwBox = labeledField("Confirm Password", confirmPassword);
+        securityGrid.add(curPwBox, 0, 0);
+        securityGrid.add(newPwBox, 1, 0);
+        securityGrid.add(cfmPwBox, 0, 1);
 
         Button changePasswordButton = new Button("Change Password");
-        changePasswordButton.setStyle(buttonStyle());
+        AdminUiStyle.stylePrimaryButton(changePasswordButton, AdminUiStyle.SLATE_BLUE, AdminUiStyle.DEEP_TEAL);
 
         changePasswordButton.setOnAction(e -> {
 
@@ -204,6 +233,8 @@ public class SettingsPage extends VBox {
             "Dark Theme"
         );
         themeBox.setValue("Green Theme");
+        themeBox.setMaxWidth(Double.MAX_VALUE);
+        AdminUiStyle.styleInput(themeBox);
 
         defaultStatusBox = new ComboBox<>();
         defaultStatusBox.getItems().addAll(
@@ -211,22 +242,27 @@ public class SettingsPage extends VBox {
             "In Progress"
         );
         defaultStatusBox.setValue("Pending");
+        defaultStatusBox.setMaxWidth(Double.MAX_VALUE);
+        AdminUiStyle.styleInput(defaultStatusBox);
 
         GridPane preferencesGrid = new GridPane();
-        preferencesGrid.setHgap(15);
-        preferencesGrid.setVgap(12);
+        preferencesGrid.setHgap(18);
+        preferencesGrid.setVgap(14);
+        ColumnConstraints pr1 = new ColumnConstraints();
+        pr1.setPercentWidth(50);
+        pr1.setHgrow(Priority.ALWAYS);
+        ColumnConstraints pr2 = new ColumnConstraints();
+        pr2.setPercentWidth(50);
+        pr2.setHgrow(Priority.ALWAYS);
+        preferencesGrid.getColumnConstraints().addAll(pr1, pr2);
 
-        preferencesGrid.addRow(
-            0, new Label("Theme Preference:"), themeBox
-        );
-        preferencesGrid.addRow(
-            1, new Label("Default Rescue Status:"), defaultStatusBox
-        );
+        preferencesGrid.add(labeledField("Theme Preference", themeBox), 0, 0);
+        preferencesGrid.add(labeledField("Default Rescue Status", defaultStatusBox), 1, 0);
 
         Button savePreferencesButton = new Button(
             "Save Preferences"
         );
-        savePreferencesButton.setStyle(buttonStyle());
+        AdminUiStyle.stylePrimaryButton(savePreferencesButton, AdminUiStyle.PRIMARY_TEAL, AdminUiStyle.DEEP_TEAL);
 
         savePreferencesButton.setOnAction(e ->
             showMessage(
@@ -247,13 +283,16 @@ public class SettingsPage extends VBox {
 
         // SYSTEM INFORMATION
         Label appName = new Label("Application: JeevMitra");
+        appName.setStyle("-fx-font-size:13px;-fx-font-weight:bold;-fx-text-fill:" + AdminUiStyle.DARK_TEXT + ";");
         Label appVersion = new Label("Version: 1.0");
+        appVersion.setStyle("-fx-font-size:13px;-fx-text-fill:" + AdminUiStyle.DARK_TEXT + ";");
         Label databaseStatus = new Label(
             "Database: Not connected on this page"
         );
+        databaseStatus.setStyle("-fx-font-size:13px;-fx-text-fill:" + AdminUiStyle.MUTED_TEXT + ";");
 
         VBox systemInfo = new VBox(
-            10, appName, appVersion, databaseStatus
+            8, appName, appVersion, databaseStatus
         );
 
         VBox systemCard = createCard(
@@ -261,33 +300,44 @@ public class SettingsPage extends VBox {
             "Application details.",
             systemInfo
         );
-VBox content = new VBox(
-    20,
-    heading,
-    profileCard,
-    notificationCard,
-    securityCard,
-    preferencesCard,
-    systemCard
-);
 
-content.setPadding(new Insets(0, 5, 20, 0));
+        VBox content = new VBox(
+            16,
+            headerCard,
+            profileCard,
+            notificationCard,
+            securityCard,
+            preferencesCard,
+            systemCard
+        );
+        content.setPadding(new Insets(0, 6, 20, 0));
+        content.setStyle("-fx-background-color: " + AdminUiStyle.LIGHT_BG + ";");
 
-ScrollPane scrollPane = new ScrollPane(content);
-scrollPane.setFitToWidth(true);
-scrollPane.setPannable(true);
-scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        ScrollPane scrollPane = new ScrollPane(content);
+        scrollPane.setFitToWidth(true);
+        scrollPane.setPannable(true);
+        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scrollPane.setStyle(
+            "-fx-background: " + AdminUiStyle.LIGHT_BG + ";" +
+            "-fx-background-color: " + AdminUiStyle.LIGHT_BG + ";" +
+            "-fx-border-color: transparent;"
+        );
 
-scrollPane.setStyle(
-    "-fx-background: " + background + ";" +
-    "-fx-background-color: " + background + ";"
-);
+        getChildren().clear();
+        getChildren().add(scrollPane);
+        VBox.setVgrow(scrollPane, Priority.ALWAYS);
+    }
 
-getChildren().clear();
-getChildren().add(scrollPane);
+    private VBox labeledField(String labelText, Control control) {
+        Label lbl = new Label(labelText);
+        lbl.setStyle("-fx-font-size:12.5px;-fx-font-weight:bold;-fx-text-fill:" + AdminUiStyle.DARK_TEXT + ";");
+        control.setMaxWidth(Double.MAX_VALUE);
+        VBox box = new VBox(6, lbl, control);
+        box.setMaxWidth(Double.MAX_VALUE);
+        return box;
+    }
 
-VBox.setVgrow(scrollPane, Priority.ALWAYS);}
     private VBox createCard(
             String titleText,
             String description,
@@ -296,25 +346,20 @@ VBox.setVgrow(scrollPane, Priority.ALWAYS);}
 
         Label title = new Label(titleText);
         title.setStyle(
-                "-fx-font-size: 19px;" +
+                "-fx-font-size: 18px;" +
                         "-fx-font-weight: bold;" +
-                        "-fx-text-fill: " + darkGreen + ";");
+                        "-fx-text-fill: " + AdminUiStyle.DEEP_TEAL + ";");
 
         Label subtitle = new Label(description);
         subtitle.setStyle(
-                "-fx-font-size: 12px; -fx-text-fill: #64748B;");
+                "-fx-font-size: 12.5px; -fx-text-fill: " + AdminUiStyle.MUTED_TEXT + ";");
 
         VBox card = new VBox(14);
-        card.setPadding(new Insets(20));
+        card.setPadding(new Insets(20, 22, 20, 22));
         card.setMaxWidth(Double.MAX_VALUE);
+        AdminUiStyle.styleWhiteCard(card);
 
-        card.setStyle(
-                "-fx-background-color: white;" +
-                        "-fx-background-radius: 12;" +
-                        "-fx-border-color: #E2E8F0;" +
-                        "-fx-border-radius: 12;");
-
-        card.getChildren().addAll(title, subtitle, content);
+        card.getChildren().addAll(new VBox(3, title, subtitle), content);
         card.getChildren().addAll(actions);
 
         return card;

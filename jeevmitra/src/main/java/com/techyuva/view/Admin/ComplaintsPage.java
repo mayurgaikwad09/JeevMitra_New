@@ -35,59 +35,75 @@ public class ComplaintsPage extends VBox {
 
     public ComplaintsPage(Runnable backAction) {
 
-        setSpacing(18);
-        setPadding(new Insets(25));
-        setStyle("-fx-background-color: " + background + ";");
+        setSpacing(16);
+        setPadding(new Insets(22, 26, 26, 26));
+        setFillWidth(true);
+        setStyle("-fx-background-color: " + AdminUiStyle.LIGHT_BG + ";");
 
         addSampleComplaints();
 
         Label title = new Label("Complaints Management");
         title.setStyle(
-            "-fx-font-size: 28px;" +
+            "-fx-font-size: 27px;" +
             "-fx-font-weight: bold;" +
-            "-fx-text-fill: " + darkGreen + ";"
+            "-fx-text-fill: " + AdminUiStyle.DEEP_TEAL + ";"
         );
 
         Label subtitle = new Label(
             "Review user complaints and manage their resolution."
         );
         subtitle.setStyle(
-            "-fx-font-size: 13px; -fx-text-fill: #64748B;"
+            "-fx-font-size: 13px; -fx-text-fill: " + AdminUiStyle.MUTED_TEXT + ";"
         );
 
-        Button backButton = new Button("← Back to Admin Dashboard");
-        backButton.setStyle(buttonStyle());
-        backButton.setOnAction(e -> backAction.run());
-
-        VBox heading = new VBox(8, title, subtitle, backButton);
+        // Back button removed per redesign requirements (sidebar navigation unchanged)
+        VBox headerCard = new VBox(4, title, subtitle);
+        headerCard.setPadding(new Insets(18, 22, 18, 22));
+        AdminUiStyle.styleWhiteCard(headerCard);
 
         totalLabel = new Label("0");
         pendingLabel = new Label("0");
         progressLabel = new Label("0");
         resolvedLabel = new Label("0");
 
-        HBox stats = new HBox(
-            15,
-            createStatCard("Total Complaints", totalLabel),
-            createStatCard("Pending", pendingLabel),
-            createStatCard("In Progress", progressLabel),
-            createStatCard("Resolved", resolvedLabel)
-        );
+        GridPane stats = new GridPane();
+        stats.setHgap(14);
+        stats.setMaxWidth(Double.MAX_VALUE);
+        for (int i = 0; i < 4; i++) {
+            ColumnConstraints cc = new ColumnConstraints();
+            cc.setPercentWidth(25);
+            cc.setHgrow(Priority.ALWAYS);
+            stats.getColumnConstraints().add(cc);
+        }
+        VBox cTot = AdminUiStyle.statCard("Total Complaints", totalLabel, AdminUiStyle.PRIMARY_TEAL, null);
+        VBox cPend = AdminUiStyle.statCard("Pending", pendingLabel, AdminUiStyle.WARNING_AMBER, null);
+        VBox cProg = AdminUiStyle.statCard("In Progress", progressLabel, AdminUiStyle.ACCENT_BLUE, null);
+        VBox cRes = AdminUiStyle.statCard("Resolved", resolvedLabel, AdminUiStyle.SUCCESS_GREEN, null);
+        stats.add(cTot, 0, 0);
+        stats.add(cPend, 1, 0);
+        stats.add(cProg, 2, 0);
+        stats.add(cRes, 3, 0);
+        GridPane.setHgrow(cTot, Priority.ALWAYS);
+        GridPane.setHgrow(cPend, Priority.ALWAYS);
+        GridPane.setHgrow(cProg, Priority.ALWAYS);
+        GridPane.setHgrow(cRes, Priority.ALWAYS);
 
         searchField = new TextField();
         searchField.setPromptText(
-            "Search ID, subject, or user..."
+            "Search ID, subject, category, or user..."
         );
-        searchField.setPrefWidth(280);
+        AdminUiStyle.styleInput(searchField);
 
         statusFilter = new ComboBox<>();
         statusFilter.getItems().addAll(
             "All Status", "Pending", "In Progress", "Resolved"
         );
         statusFilter.setValue("All Status");
+        statusFilter.setPrefWidth(145);
+        AdminUiStyle.styleInput(statusFilter);
 
-        Button refreshButton = new Button("Refresh");
-        refreshButton.setStyle(buttonStyle());
+        Button refreshButton = new Button("↻ Refresh");
+        AdminUiStyle.stylePrimaryButton(refreshButton, AdminUiStyle.PRIMARY_TEAL, AdminUiStyle.DEEP_TEAL);
         refreshButton.setOnAction(e -> {
             applyFilters();
             table.refresh();
@@ -95,54 +111,97 @@ public class ComplaintsPage extends VBox {
         });
 
         HBox filters = new HBox(
-            12, searchField, statusFilter, refreshButton
+            10, searchField, statusFilter, refreshButton
         );
         filters.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(searchField, Priority.ALWAYS);
+
+        VBox filterCard = new VBox(filters);
+        filterCard.setPadding(new Insets(14, 18, 14, 18));
+        AdminUiStyle.styleWhiteCard(filterCard);
 
         table = new TableView<>();
         table.setColumnResizePolicy(
-            TableView.CONSTRAINED_RESIZE_POLICY
+            TableView.UNCONSTRAINED_RESIZE_POLICY
         );
+        table.setMinWidth(0);
+        table.setMaxWidth(Double.MAX_VALUE);
+        table.setPrefHeight(420);
         table.setPlaceholder(new Label("No complaints found."));
+        AdminUiStyle.installTableDesign(table, 48);
 
         TableColumn<Complaint, String> idColumn =
             new TableColumn<>("Complaint ID");
         idColumn.setCellValueFactory(data ->
             data.getValue().idProperty()
         );
+        idColumn.setPrefWidth(112);
+        idColumn.setMinWidth(100);
 
         TableColumn<Complaint, String> userColumn =
             new TableColumn<>("Reported By");
         userColumn.setCellValueFactory(data ->
             data.getValue().userProperty()
         );
+        userColumn.setPrefWidth(140);
+        userColumn.setMinWidth(118);
 
         TableColumn<Complaint, String> subjectColumn =
             new TableColumn<>("Subject");
         subjectColumn.setCellValueFactory(data ->
             data.getValue().subjectProperty()
         );
+        subjectColumn.setPrefWidth(175);
+        subjectColumn.setMinWidth(140);
 
         TableColumn<Complaint, String> categoryColumn =
             new TableColumn<>("Category");
         categoryColumn.setCellValueFactory(data ->
             data.getValue().categoryProperty()
         );
+        categoryColumn.setPrefWidth(142);
+        categoryColumn.setMinWidth(118);
 
         TableColumn<Complaint, String> dateColumn =
             new TableColumn<>("Date");
         dateColumn.setCellValueFactory(data ->
             data.getValue().dateProperty()
         );
+        dateColumn.setPrefWidth(116);
+        dateColumn.setMinWidth(102);
 
         TableColumn<Complaint, String> statusColumn =
             new TableColumn<>("Status");
         statusColumn.setCellValueFactory(data ->
             data.getValue().statusProperty()
         );
+        statusColumn.setPrefWidth(122);
+        statusColumn.setMinWidth(112);
+        statusColumn.setCellFactory(col -> new TableCell<>() {
+            @Override
+            protected void updateItem(String status, boolean empty) {
+                super.updateItem(status, empty);
+                if (empty || status == null || status.isBlank()) {
+                    setText(null);
+                    setGraphic(null);
+                } else {
+                    String[] c = switch (status) {
+                        case "Pending" -> new String[]{"#FEF3C7", "#92400E"};
+                        case "In Progress" -> new String[]{"#DBEAFE", "#1D4ED8"};
+                        case "Resolved" -> new String[]{"#DCFCE7", "#166534"};
+                        default -> new String[]{"#E2E8F0", "#334155"};
+                    };
+                    setText(null);
+                    setGraphic(AdminUiStyle.pillBadge(status, c[0], c[1]));
+                    setAlignment(Pos.CENTER_LEFT);
+                }
+            }
+        });
 
         TableColumn<Complaint, Void> actionsColumn =
             new TableColumn<>("Actions");
+        actionsColumn.setPrefWidth(216);
+        actionsColumn.setMinWidth(202);
 
         actionsColumn.setCellFactory(column ->
             new TableCell<Complaint, Void>() {
@@ -150,16 +209,13 @@ public class ComplaintsPage extends VBox {
                 private final Button viewButton = new Button("View");
                 private final Button updateButton = new Button("Update");
                 private final Button deleteButton = new Button("Delete");
+                private final HBox buttons = new HBox(5, viewButton, updateButton, deleteButton);
 
                 {
-                    viewButton.setStyle(buttonStyle());
-                    updateButton.setStyle(buttonStyle());
-
-                    deleteButton.setStyle(
-                        "-fx-background-color: #FEE2E2;" +
-                        "-fx-text-fill: #B91C1C;" +
-                        "-fx-background-radius: 5;"
-                    );
+                    buttons.setAlignment(Pos.CENTER_LEFT);
+                    AdminUiStyle.styleRowButton(viewButton, AdminUiStyle.ACCENT_BLUE);
+                    AdminUiStyle.styleRowButton(updateButton, AdminUiStyle.PRIMARY_TEAL);
+                    AdminUiStyle.styleRowButton(deleteButton, AdminUiStyle.ERROR_CORAL);
 
                     viewButton.setOnAction(e -> {
                         Complaint complaint = getCurrentComplaint();
@@ -201,10 +257,6 @@ public class ComplaintsPage extends VBox {
                     if (empty || getCurrentComplaint() == null) {
                         setGraphic(null);
                     } else {
-                        HBox buttons = new HBox(
-                            5, viewButton, updateButton, deleteButton
-                        );
-                        buttons.setAlignment(Pos.CENTER);
                         setGraphic(buttons);
                     }
                 }
@@ -230,19 +282,19 @@ public class ComplaintsPage extends VBox {
             (obs, oldValue, newValue) -> applyFilters()
         );
 
-        VBox tableCard = new VBox(12, filters, table);
-        tableCard.setPadding(new Insets(18));
-        tableCard.setStyle(
-            "-fx-background-color: white;" +
-            "-fx-background-radius: 12;" +
-            "-fx-border-color: #E2E8F0;" +
-            "-fx-border-radius: 12;"
-        );
+        Label tableTitle = new Label("All Complaints");
+        tableTitle.setStyle("-fx-font-size:18px;-fx-font-weight:bold;-fx-text-fill:" + AdminUiStyle.DEEP_TEAL + ";");
+
+        VBox tableCard = new VBox(12, tableTitle, table);
+        tableCard.setMinWidth(0);
+        tableCard.setMaxWidth(Double.MAX_VALUE);
+        tableCard.setPadding(new Insets(18, 20, 18, 20));
+        AdminUiStyle.styleWhiteCard(tableCard);
 
         VBox.setVgrow(table, Priority.ALWAYS);
         VBox.setVgrow(tableCard, Priority.ALWAYS);
 
-        getChildren().addAll(heading, stats, tableCard);
+        getChildren().addAll(headerCard, stats, filterCard, tableCard);
 
         updateStats();
     }

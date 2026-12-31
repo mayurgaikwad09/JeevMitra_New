@@ -32,6 +32,8 @@ public final class UserProfile {
     private final String fullName;
     private final String email;
     private final String mobileNumber;
+    private final String address;
+    private final String profileImageUrl;
     private final String role;
     private final String rawRole;
     private final String createdAt;
@@ -88,10 +90,37 @@ public final class UserProfile {
             String organizationAddress,
             String verificationDetails
     ) {
+        this(uid, fullName, email, mobileNumber, null, null, role, rawRole, createdAt, accountStatus,
+                accountType, qualification, medicalRegistrationNumber, clinicName,
+                organizationName, contactPersonName, organizationAddress, verificationDetails);
+    }
+
+    public UserProfile(
+            String uid,
+            String fullName,
+            String email,
+            String mobileNumber,
+            String address,
+            String profileImageUrl,
+            String role,
+            String rawRole,
+            String createdAt,
+            String accountStatus,
+            String accountType,
+            String qualification,
+            String medicalRegistrationNumber,
+            String clinicName,
+            String organizationName,
+            String contactPersonName,
+            String organizationAddress,
+            String verificationDetails
+    ) {
         this.uid = uid;
         this.fullName = fullName;
         this.email = email;
         this.mobileNumber = mobileNumber;
+        this.address = address;
+        this.profileImageUrl = profileImageUrl;
         this.rawRole = rawRole;
         this.role = role != null ? role.trim().toUpperCase() : null;
         this.createdAt = createdAt;
@@ -104,6 +133,34 @@ public final class UserProfile {
         this.contactPersonName = contactPersonName;
         this.organizationAddress = organizationAddress;
         this.verificationDetails = verificationDetails;
+    }
+
+    public UserProfile withUpdatedProfile(
+            String newFullName,
+            String newMobileNumber,
+            String newAddress,
+            String newProfileImageUrl
+    ) {
+        return new UserProfile(
+                this.uid,
+                newFullName != null ? newFullName : this.fullName,
+                this.email,
+                newMobileNumber != null ? newMobileNumber : this.mobileNumber,
+                newAddress != null ? newAddress : this.address,
+                newProfileImageUrl != null ? newProfileImageUrl : this.profileImageUrl,
+                this.role,
+                this.rawRole,
+                this.createdAt,
+                this.accountStatus,
+                this.accountType,
+                this.qualification,
+                this.medicalRegistrationNumber,
+                this.clinicName,
+                this.organizationName,
+                this.contactPersonName,
+                this.organizationAddress,
+                this.verificationDetails
+        );
     }
 
     public static UserProfile forUser(String uid, String fullName, String email, String mobile, String createdAt) {
@@ -196,6 +253,8 @@ public final class UserProfile {
     public String getFullName() { return fullName; }
     public String getEmail() { return email; }
     public String getMobileNumber() { return mobileNumber; }
+    public String getAddress() { return address; }
+    public String getProfileImageUrl() { return profileImageUrl; }
     public String getRole() { return role; }
     public String getRawRole() { return rawRole; }
     public String getCreatedAt() { return createdAt; }

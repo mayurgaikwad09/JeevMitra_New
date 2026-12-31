@@ -1,5 +1,7 @@
 package com.techyuva.view.Login;
 
+import java.io.InputStream;
+
 import javafx.animation.Interpolator;
 import javafx.animation.ParallelTransition;
 import javafx.animation.ScaleTransition;
@@ -65,78 +67,87 @@ public class LoginPage extends Application {
     private static final double PANEL_RADIUS = 36;
 
     // Reusable vector icon SVG paths
-    private static final String SVG_PAW =
-            "M12 10.8c-2.6 0-4.9 2.3-4.9 4.9 0 1.8 1.2 3.1 2.7 3.1.9 0 1.5-.4 2.2-.4s1.3.4 2.2.4"
-                    + "c1.5 0 2.7-1.3 2.7-3.1 0-2.6-2.3-4.9-4.9-4.9z"
-                    + "M6.1 11.4c1.2 0 2.2-1.2 2.2-2.7S7.3 6 6.1 6 3.9 7.2 3.9 8.7s1 2.7 2.2 2.7z"
-                    + "M9.6 7.9c1.2 0 2.1-1.3 2.1-2.9S10.8 2.1 9.6 2.1 7.5 3.4 7.5 5s.9 2.9 2.1 2.9z"
-                    + "M14.4 7.9c1.2 0 2.1-1.3 2.1-2.9S15.6 2.1 14.4 2.1s-2.1 1.3-2.1 2.9.9 2.9 2.1 2.9z"
-                    + "M17.9 11.4c1.2 0 2.2-1.2 2.2-2.7S19.1 6 17.9 6s-2.2 1.2-2.2 2.7 1 2.7 2.2 2.7z";
+    private static final String SVG_PAW = "M12 10.8c-2.6 0-4.9 2.3-4.9 4.9 0 1.8 1.2 3.1 2.7 3.1.9 0 1.5-.4 2.2-.4s1.3.4 2.2.4"
+            + "c1.5 0 2.7-1.3 2.7-3.1 0-2.6-2.3-4.9-4.9-4.9z"
+            + "M6.1 11.4c1.2 0 2.2-1.2 2.2-2.7S7.3 6 6.1 6 3.9 7.2 3.9 8.7s1 2.7 2.2 2.7z"
+            + "M9.6 7.9c1.2 0 2.1-1.3 2.1-2.9S10.8 2.1 9.6 2.1 7.5 3.4 7.5 5s.9 2.9 2.1 2.9z"
+            + "M14.4 7.9c1.2 0 2.1-1.3 2.1-2.9S15.6 2.1 14.4 2.1s-2.1 1.3-2.1 2.9.9 2.9 2.1 2.9z"
+            + "M17.9 11.4c1.2 0 2.2-1.2 2.2-2.7S19.1 6 17.9 6s-2.2 1.2-2.2 2.7 1 2.7 2.2 2.7z";
 
-    private static final String SVG_HEART_OUTLINE =
-            "M12 20.6l-1.3-1.2C5.4 14.7 2 11.6 2 7.8 2 4.8 4.4 2.5 7.4 2.5c1.7 0 3.4.8 4.6 2.1"
-                    + " 1.2-1.3 2.9-2.1 4.6-2.1 3 0 5.4 2.3 5.4 5.3 0 3.8-3.4 6.9-8.7 11.6L12 20.6z";
+    private static final String SVG_HEART_OUTLINE = "M12 20.6l-1.3-1.2C5.4 14.7 2 11.6 2 7.8 2 4.8 4.4 2.5 7.4 2.5c1.7 0 3.4.8 4.6 2.1"
+            + " 1.2-1.3 2.9-2.1 4.6-2.1 3 0 5.4 2.3 5.4 5.3 0 3.8-3.4 6.9-8.7 11.6L12 20.6z";
 
-    private static final String SVG_PLUS =
-            "M9.4 3h5.2v6.4H21v5.2h-6.4V21H9.4v-6.4H3V9.4h6.4z";
+    private static final String SVG_PLUS = "M9.4 3h5.2v6.4H21v5.2h-6.4V21H9.4v-6.4H3V9.4h6.4z";
 
-    private static final String SVG_HANDSHAKE =
-            "M1.5 11.2L5.8 6.9c.7-.7 1.8-.9 2.7-.5l3.1 1.3 2.7-1.4c.9-.5 2-.3 2.8.4l5.4 4.7-2.7 2.8"
-                    + "-2.6-2.3-1.4 1.3 2.3 2.2-1.5 1.5-2.1-2-1 1 1.7 1.6-1.4 1.4-2.1-1.9c-.7.5-1.7.5-2.4-.1"
-                    + "L5.2 14.3 3.7 15.8 1.5 11.2z"
-                    + "M8.3 13.7l1.8 1.6c.4.3.9.3 1.3-.1l3.6-3.4-1.8-1.6-2.2 2c-.6.5-1.5.5-2.1-.1l-.6-.5z";
+    private static final String SVG_HANDSHAKE = "M1.5 11.2L5.8 6.9c.7-.7 1.8-.9 2.7-.5l3.1 1.3 2.7-1.4c.9-.5 2-.3 2.8.4l5.4 4.7-2.7 2.8"
+            + "-2.6-2.3-1.4 1.3 2.3 2.2-1.5 1.5-2.1-2-1 1 1.7 1.6-1.4 1.4-2.1-1.9c-.7.5-1.7.5-2.4-.1"
+            + "L5.2 14.3 3.7 15.8 1.5 11.2z"
+            + "M8.3 13.7l1.8 1.6c.4.3.9.3 1.3-.1l3.6-3.4-1.8-1.6-2.2 2c-.6.5-1.5.5-2.1-.1l-.6-.5z";
 
-    private static final String SVG_USERS =
-            "M12 12.2c2.1 0 3.8-1.7 3.8-3.8S14.1 4.6 12 4.6 8.2 6.3 8.2 8.4s1.7 3.8 3.8 3.8z"
-                    + "M4.5 19.8c0-3.2 3.3-5.6 7.5-5.6s7.5 2.4 7.5 5.6v.9H4.5v-.9z"
-                    + "M5.9 12.6c1.5 0 2.7-1.2 2.7-2.7S7.4 7.2 5.9 7.2 3.2 8.4 3.2 9.9s1.2 2.7 2.7 2.7z"
-                    + "M1 19.4c0-2.1 1.7-3.8 4.2-4.4-.7.9-1.2 2-1.3 3.3v1.1H1z"
-                    + "M18.1 12.6c1.5 0 2.7-1.2 2.7-2.7s-1.2-2.7-2.7-2.7-2.7 1.2-2.7 2.7 1.2 2.7 2.7 2.7z"
-                    + "M23 19.4c0-2.1-1.7-3.8-4.2-4.4.7.9 1.2 2 1.3 3.3v1.1H23z";
+    private static final String SVG_USERS = "M12 12.2c2.1 0 3.8-1.7 3.8-3.8S14.1 4.6 12 4.6 8.2 6.3 8.2 8.4s1.7 3.8 3.8 3.8z"
+            + "M4.5 19.8c0-3.2 3.3-5.6 7.5-5.6s7.5 2.4 7.5 5.6v.9H4.5v-.9z"
+            + "M5.9 12.6c1.5 0 2.7-1.2 2.7-2.7S7.4 7.2 5.9 7.2 3.2 8.4 3.2 9.9s1.2 2.7 2.7 2.7z"
+            + "M1 19.4c0-2.1 1.7-3.8 4.2-4.4-.7.9-1.2 2-1.3 3.3v1.1H1z"
+            + "M18.1 12.6c1.5 0 2.7-1.2 2.7-2.7s-1.2-2.7-2.7-2.7-2.7 1.2-2.7 2.7 1.2 2.7 2.7 2.7z"
+            + "M23 19.4c0-2.1-1.7-3.8-4.2-4.4.7.9 1.2 2 1.3 3.3v1.1H23z";
 
-    private static final String SVG_STETHOSCOPE =
-            "M5 3a1.2 1.2 0 0 0-1.2 1.2v4.3a5.2 5.2 0 0 0 4.2 5.1V15.5a5.5 5.5 0 0 0 11 0v-2.1"
-                    + "a3.2 3.2 0 1 0-2.2 0v2.1a3.3 3.3 0 0 1-6.6 0v-1.9a5.2 5.2 0 0 0 4.2-5.1V4.2"
-                    + "A1.2 1.2 0 1 0 12 4.2v4.3a3 3 0 0 1-6 0V4.2A1.2 1.2 0 0 0 5 3z"
-                    + "M17.9 8.8a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"
-                    + "M3.2 2.4h2.8v2H3.2zM11.6 2.4h2.8v2h-2.8z";
+    private static final String SVG_STETHOSCOPE = "M5 3a1.2 1.2 0 0 0-1.2 1.2v4.3a5.2 5.2 0 0 0 4.2 5.1V15.5a5.5 5.5 0 0 0 11 0v-2.1"
+            + "a3.2 3.2 0 1 0-2.2 0v2.1a3.3 3.3 0 0 1-6.6 0v-1.9a5.2 5.2 0 0 0 4.2-5.1V4.2"
+            + "A1.2 1.2 0 1 0 12 4.2v4.3a3 3 0 0 1-6 0V4.2A1.2 1.2 0 0 0 5 3z"
+            + "M17.9 8.8a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"
+            + "M3.2 2.4h2.8v2H3.2zM11.6 2.4h2.8v2h-2.8z";
 
-    private static final String SVG_AMBULANCE =
-            "M2.5 6.5A2 2 0 0 1 4.5 4.5h9a2 2 0 0 1 2 2v1h2.7a2 2 0 0 1 1.6.8l2.2 3c.3.4.5.9.5 1.4v3.8"
-                    + "a1.5 1.5 0 0 1-1.5 1.5h-1.2a2.6 2.6 0 0 1-5.1 0H9.3a2.6 2.6 0 0 1-5.1 0H3.5"
-                    + "A1.5 1.5 0 0 1 2 16.5v-10h.5z"
-                    + "M8.3 7.3v2.1H6.2v2h2.1v2.1h2v-2.1h2.1v-2h-2.1V7.3h-2z"
-                    + "M15.8 9.2v3.1h4.1l-1.5-2.3a1.4 1.4 0 0 0-1.1-.8h-1.5z"
-                    + "M6.7 16.1a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8z"
-                    + "M17.2 16.1a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8z";
+    private static final String SVG_AMBULANCE = "M2.5 6.5A2 2 0 0 1 4.5 4.5h9a2 2 0 0 1 2 2v1h2.7a2 2 0 0 1 1.6.8l2.2 3c.3.4.5.9.5 1.4v3.8"
+            + "a1.5 1.5 0 0 1-1.5 1.5h-1.2a2.6 2.6 0 0 1-5.1 0H9.3a2.6 2.6 0 0 1-5.1 0H3.5"
+            + "A1.5 1.5 0 0 1 2 16.5v-10h.5z"
+            + "M8.3 7.3v2.1H6.2v2h2.1v2.1h2v-2.1h2.1v-2h-2.1V7.3h-2z"
+            + "M15.8 9.2v3.1h4.1l-1.5-2.3a1.4 1.4 0 0 0-1.1-.8h-1.5z"
+            + "M6.7 16.1a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8z"
+            + "M17.2 16.1a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8z";
 
-    private static final String SVG_GEAR =
-            "M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.5.5 0 0 0 .12-.61l-1.92-3.32"
-                    + "a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41"
-                    + "h-3.84a.48.48 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22"
-                    + "L2.74 8.87a.47.47 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58"
-                    + "a.5.5 0 0 0-.12.61l1.92 3.32c.12.22.37.3.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54"
-                    + "c.05.24.24.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96"
-                    + "c.22.08.47 0 .59-.22l1.92-3.32a.47.47 0 0 0-.12-.61l-2.01-1.58z"
-                    + "M12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z";
+    private static final String SVG_GEAR = "M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.5.5 0 0 0 .12-.61l-1.92-3.32"
+            + "a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41"
+            + "h-3.84a.48.48 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22"
+            + "L2.74 8.87a.47.47 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58"
+            + "a.5.5 0 0 0-.12.61l1.92 3.32c.12.22.37.3.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54"
+            + "c.05.24.24.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96"
+            + "c.22.08.47 0 .59-.22l1.92-3.32a.47.47 0 0 0-.12-.61l-2.01-1.58z"
+            + "M12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z";
 
     @Override
     public void start(Stage stage) {
         primStage = stage;
+        com.techyuva.Services.JitsiMeetService.setHostServices(getHostServices());
+        try (InputStream iconStream = getClass().getResourceAsStream("/assets/imagaes/logo.jpeg")) {
+            if (iconStream != null) {
+                Image logo = new Image(iconStream);
+                if (!logo.isError()) {
+                    primStage.getIcons().add(logo);
+                } else {
+                    System.out.println("Logo image failed to load!");
+                }
+            } else {
+                System.out.println("Logo not found in resources!");
+            }
+        } catch (Exception ex) {
+            System.out.println("Error loading logo: " + ex.getMessage());
+        }
         Parent homeRoot = createHomeRoot();
         NavigationManager.initialize(stage, homeRoot, "JeevMitra - Choose Login");
         homeScene = NavigationManager.getScene();
     }
 
     /**
-     * Builds the Choose Login view inside a standalone Scene (preserved for compatibility).
+     * Builds the Choose Login view inside a standalone Scene (preserved for
+     * compatibility).
      */
     public Scene createHomeScene() {
         return new Scene(createHomeRoot(), 1440, 860);
     }
 
     /**
-     * Builds the fully responsive Choose Login root node (safe on 1280x720 through 1920x1080).
+     * Builds the fully responsive Choose Login root node (safe on 1280x720 through
+     * 1920x1080).
      */
     public Parent createHomeRoot() {
         StackPane root = new StackPane();
@@ -149,7 +160,8 @@ public class LoginPage extends Application {
                         new Stop(1, Color.web("#0B2F13"))),
                 CornerRadii.EMPTY, Insets.EMPTY)));
 
-        // Clip root so decorative curves or shadows never trigger overflow outside viewport
+        // Clip root so decorative curves or shadows never trigger overflow outside
+        // viewport
         Rectangle rootClip = new Rectangle();
         rootClip.widthProperty().bind(root.widthProperty());
         rootClip.heightProperty().bind(root.heightProperty());
@@ -402,10 +414,14 @@ public class LoginPage extends Application {
 
         logo.getChildren().addAll(outerHeart, innerHeart, petSilhouette, pawAccent);
 
-        outerHeart.setLayoutX((size - outerHeart.getBoundsInLocal().getWidth()) / 2.0 - outerHeart.getBoundsInLocal().getMinX());
-        outerHeart.setLayoutY((size * 0.94 - outerHeart.getBoundsInLocal().getHeight()) / 2.0 - outerHeart.getBoundsInLocal().getMinY());
-        innerHeart.setLayoutX((size - innerHeart.getBoundsInLocal().getWidth()) / 2.0 - innerHeart.getBoundsInLocal().getMinX());
-        innerHeart.setLayoutY((size * 0.94 - innerHeart.getBoundsInLocal().getHeight()) / 2.0 - innerHeart.getBoundsInLocal().getMinY());
+        outerHeart.setLayoutX(
+                (size - outerHeart.getBoundsInLocal().getWidth()) / 2.0 - outerHeart.getBoundsInLocal().getMinX());
+        outerHeart.setLayoutY((size * 0.94 - outerHeart.getBoundsInLocal().getHeight()) / 2.0
+                - outerHeart.getBoundsInLocal().getMinY());
+        innerHeart.setLayoutX(
+                (size - innerHeart.getBoundsInLocal().getWidth()) / 2.0 - innerHeart.getBoundsInLocal().getMinX());
+        innerHeart.setLayoutY((size * 0.94 - innerHeart.getBoundsInLocal().getHeight()) / 2.0
+                - innerHeart.getBoundsInLocal().getMinY());
         petSilhouette.setLayoutX(outerHeart.getLayoutX() + 0.5 * s);
         petSilhouette.setLayoutY(outerHeart.getLayoutY() + 14 * s);
         return logo;
@@ -542,8 +558,7 @@ public class LoginPage extends Application {
                 createFooterSeparator(),
                 createFooterFeatureItem(SVG_PLUS, "Care", 24),
                 createFooterSeparator(),
-                createFooterFeatureItem(SVG_HANDSHAKE, "Support", 30)
-        );
+                createFooterFeatureItem(SVG_HANDSHAKE, "Support", 30));
         return bar;
     }
 
@@ -760,7 +775,8 @@ public class LoginPage extends Application {
         row2.setVgrow(Priority.ALWAYS);
         grid.getRowConstraints().addAll(row1, row2);
 
-        // Route all navigation through NavigationManager on the SINGLE persistent Stage & Scene
+        // Route all navigation through NavigationManager on the SINGLE persistent Stage
+        // & Scene
         StackPane userCard = createRoleCard(
                 root, "User",
                 "Adoption, appointments\nand pet care",
@@ -773,8 +789,7 @@ public class LoginPage extends Application {
                 () -> {
                     user us = new user();
                     NavigationManager.navigateTo(us.getfromScene(NavigationManager::goBack));
-                }
-        );
+                });
 
         StackPane doctorCard = createRoleCard(
                 root, "Doctor",
@@ -788,8 +803,7 @@ public class LoginPage extends Application {
                 () -> {
                     DoctorPage doctor = new DoctorPage();
                     NavigationManager.navigateTo(doctor.getfromScene(NavigationManager::goBack));
-                }
-        );
+                });
 
         StackPane rescueCard = createRoleCard(
                 root, "Rescue",
@@ -803,8 +817,7 @@ public class LoginPage extends Application {
                 () -> {
                     RescuePage rescue = new RescuePage();
                     NavigationManager.navigateTo(rescue.getfromScene(NavigationManager::goBack));
-                }
-        );
+                });
 
         StackPane adminCard = createRoleCard(
                 root, "Admin",
@@ -818,8 +831,7 @@ public class LoginPage extends Application {
                 () -> {
                     AdminPage admin = new AdminPage();
                     NavigationManager.navigateTo(admin.getfromScene(NavigationManager::goBack));
-                }
-        );
+                });
 
         grid.add(userCard, 0, 0);
         grid.add(doctorCard, 1, 0);
@@ -922,7 +934,8 @@ public class LoginPage extends Application {
         content.setAlignment(Pos.TOP_CENTER);
         content.setPadding(new Insets(16, 18, 16, 18));
 
-        // Smoothly scale badge, typography, padding, and button for 1280x720 -> 1920x1080
+        // Smoothly scale badge, typography, padding, and button for 1280x720 ->
+        // 1920x1080
         Runnable rescaleCard = () -> {
             double h = root.getHeight();
             if (h <= 0) {

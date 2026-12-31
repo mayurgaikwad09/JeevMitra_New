@@ -7,8 +7,12 @@ import com.techyuva.Services.SessionManager;
 import com.techyuva.model.UserProfile;
 import com.techyuva.view.User.Home;
 
+import javafx.animation.FadeTransition;
 import javafx.animation.Interpolator;
+import javafx.animation.KeyFrame;
+import javafx.animation.ParallelTransition;
 import javafx.animation.ScaleTransition;
+import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -409,7 +413,6 @@ public class user {
 
         Shape pawClipShape = buildPawSilhouette(width, height, 11.0);
 
-        Image heroImg = loadImage("/assets/Image/login-hero-bg.jpg");
         StackPane photoLayer = new StackPane();
         photoLayer.setPrefSize(width, height);
         photoLayer.setBackground(new Background(new BackgroundFill(
@@ -418,26 +421,111 @@ public class user {
                         new Stop(1, Color.web("#146218"))),
                 CornerRadii.EMPTY, Insets.EMPTY)));
 
-        if (heroImg != null) {
-            ImageView iv = new ImageView(heroImg);
-            iv.setSmooth(true);
-            iv.setPreserveRatio(true);
-            iv.setEffect(new ColorAdjust(0.0, 0.12, 0.08, 0.0));
-            // Scale wide enough so the golden retriever + kitten fill the main paw pad
-            // and the sunlit green forest canopy fills all 4 upper toe pads!
-            double scale = (height / heroImg.getHeight()) * 1.16;
-            iv.setFitHeight(heroImg.getHeight() * scale);
-            iv.setLayoutX(-width * 0.015);
-            iv.setLayoutY(-height * 0.155);
-            Pane imgHolder = new Pane(iv);
+        // Load 4 local offline animal-care images (fallback to original hero image if any missing)
+        String[] slidePaths = {
+                "/images/slideshow/animal1.jpg",
+                "/images/slideshow/animal2.jpg",
+                "/images/slideshow/animal3.jpg",
+                "/images/slideshow/animal4.jpg"
+        };
+        java.util.List<Image> slides = new java.util.ArrayList<>();
+        for (String p : slidePaths) {
+            Image img = loadImage(p);
+            if (img != null && !img.isError() && img.getWidth() > 0 && img.getHeight() > 0) {
+                slides.add(img);
+            }
+        }
+        if (slides.isEmpty()) {
+            Image fallback = loadImage("/assets/Image/login-hero-bg.jpg");
+            if (fallback != null && !fallback.isError()) {
+                slides.add(fallback);
+            }
+        }
+
+        if (!slides.isEmpty()) {
+            ColorAdjust tone = new ColorAdjust(0.0, 0.12, 0.08, 0.0);
+
+            ImageView viewA = new ImageView();
+            viewA.setSmooth(true);
+            viewA.setPreserveRatio(true);
+            viewA.setEffect(tone);
+
+            ImageView viewB = new ImageView();
+            viewB.setSmooth(true);
+            viewB.setPreserveRatio(true);
+            viewB.setEffect(tone);
+            viewB.setOpacity(0.0);
+
+            fitSlideToPawFrame(viewA, slides.get(0), width, height);
+            Pane imgHolder = new Pane(viewA, viewB);
             imgHolder.setPrefSize(width, height);
             photoLayer.getChildren().add(imgHolder);
+
+            if (slides.size() > 1) {
+                final ImageView[] front = {viewA};
+                final ImageView[] back = {viewB};
+                final int[] currentIndex = {0};
+
+                Timeline slideshow = new Timeline(new KeyFrame(Duration.seconds(3.5), ev -> {
+                    int nextIndex = (currentIndex[0] + 1) % slides.size();
+                    Image nextImg = slides.get(nextIndex);
+                    currentIndex[0] = nextIndex;
+
+                    ImageView incoming = back[0];
+                    ImageView outgoing = front[0];
+                    fitSlideToPawFrame(incoming, nextImg, width, height);
+                    incoming.setOpacity(0.0);
+                    incoming.toFront();
+
+                    FadeTransition fadeIn = new FadeTransition(Duration.millis(850), incoming);
+                    fadeIn.setFromValue(0.0);
+                    fadeIn.setToValue(1.0);
+                    fadeIn.setInterpolator(Interpolator.EASE_BOTH);
+
+                    FadeTransition fadeOut = new FadeTransition(Duration.millis(850), outgoing);
+                    fadeOut.setFromValue(outgoing.getOpacity());
+                    fadeOut.setToValue(0.0);
+                    fadeOut.setInterpolator(Interpolator.EASE_BOTH);
+
+                    ParallelTransition crossFade = new ParallelTransition(fadeIn, fadeOut);
+                    crossFade.setOnFinished(done -> {
+                        front[0] = incoming;
+                        back[0] = outgoing;
+                    });
+                    crossFade.play();
+                }));
+                slideshow.setCycleCount(Timeline.INDEFINITE);
+                slideshow.play();
+
+                // Lifecycle safety: stop slideshow when leaving User Login, resume if re-attached
+                frame.sceneProperty().addListener((obs, oldScene, newScene) -> {
+                    if (newScene == null) {
+                        slideshow.stop();
+                    } else if (slideshow.getStatus() != Timeline.Status.RUNNING) {
+                        slideshow.play();
+                    }
+                });
+            }
         }
 
         photoLayer.setClip(pawClipShape);
 
         frame.getChildren().addAll(pawOutlineOuter, photoLayer);
         return frame;
+    }
+
+    /** Scales & centers a slideshow photo cleanly inside the paw frame with zero distortion. */
+    private void fitSlideToPawFrame(ImageView iv, Image img, double frameW, double frameH) {
+        if (iv == null || img == null || img.getWidth() <= 0 || img.getHeight() <= 0) return;
+        double scale = Math.max(frameW / img.getWidth(), frameH / img.getHeight()) * 1.06;
+        double drawW = img.getWidth() * scale;
+        double drawH = img.getHeight() * scale;
+        iv.setImage(img);
+        iv.setFitWidth(drawW);
+        iv.setFitHeight(drawH);
+        iv.setLayoutX((frameW - drawW) / 2.0);
+        // Slightly anchor toward bottom so pets sit inside the main paw pad and greenery fills the 4 toes
+        iv.setLayoutY((frameH - drawH) * 0.85);
     }
 
     private Shape buildPawSilhouette(double w, double h, double insetPx) {
@@ -837,7 +925,7 @@ public class user {
 
                         UserProfile profile = authorized.userProfile();
                         SessionManager session = SessionManager.getInstance();
-                        session.setSession(authorized.authResponse(), profile.getRole());
+                        session.setSession(authorized.authResponse(), profile);
 
                         String displayUser = profile.getDisplayName();
                         Home.currentUser = displayUser != null ? displayUser : email;

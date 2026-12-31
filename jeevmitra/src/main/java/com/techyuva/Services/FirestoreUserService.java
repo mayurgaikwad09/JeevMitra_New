@@ -119,6 +119,92 @@ public class FirestoreUserService {
     }
 
     /**
+     * Updates ONLY safe, user-editable fields on users/{uid} using Firestore updateMask.
+     * Protected fields (uid, email, role, status, accountStatus, approvalStatus,
+     * approvedAt, approvedBy, createdAt) are never included or modified.
+     */
+    public CompletableFuture<UserProfile> updateUserProfile(
+            String uid,
+            String fullName,
+            String mobileNumber,
+            String address,
+            String profileImageUrl,
+            String idToken
+    ) {
+        if (isBlank(uid)) {
+            return CompletableFuture.failedFuture(
+                    new ProfileException("MISSING_UID", "Missing authenticated user UID."));
+        }
+        if (isBlank(idToken)) {
+            return CompletableFuture.failedFuture(
+                    new ProfileException("MISSING_TOKEN", "Your session has expired. Please log in again."));
+        }
+        if (isBlank(fullName)) {
+            return CompletableFuture.failedFuture(
+                    new ProfileException("VALIDATION_ERROR", "Full name cannot be empty."));
+        }
+
+        StringBuilder mask = new StringBuilder();
+        mask.append("?updateMask.fieldPaths=fullName")
+                .append("&updateMask.fieldPaths=mobileNumber")
+                .append("&updateMask.fieldPaths=address");
+
+        JsonObject fields = new JsonObject();
+        putStringField(fields, "fullName", fullName.trim());
+        putStringField(fields, "mobileNumber", mobileNumber == null ? "" : mobileNumber.trim());
+        putStringField(fields, "address", address == null ? "" : address.trim());
+
+        if (profileImageUrl != null) {
+            mask.append("&updateMask.fieldPaths=profileImageUrl");
+            putStringField(fields, "profileImageUrl", profileImageUrl.trim());
+        }
+
+        JsonObject document = new JsonObject();
+        document.add("fields", fields);
+
+        HttpRequest request;
+        try {
+            String url = FirebaseConfig.getFirestoreDocumentUrl(UserProfile.COLLECTION_USERS, uid) + mask;
+            request = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .timeout(REQUEST_TIMEOUT)
+                    .header("Content-Type", "application/json")
+                    .header("Authorization", "Bearer " + idToken)
+                    .method("PATCH", HttpRequest.BodyPublishers.ofString(gson.toJson(document)))
+                    .build();
+        } catch (IllegalStateException ex) {
+            return CompletableFuture.failedFuture(
+                    new ProfileException("CONFIG_ERROR", ex.getMessage(), ex));
+        } catch (Exception ex) {
+            return CompletableFuture.failedFuture(
+                    new ProfileException("REQUEST_ERROR", "Could not prepare profile update request.", ex));
+        }
+
+        return client.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+                .thenApply(response -> {
+                    int status = response.statusCode();
+                    if (status >= 200 && status < 300) {
+                        JsonObject savedJson = FirebaseAuthService.parseJsonObjectSafely(response.body());
+                        if (savedJson == null) {
+                            throw new ProfileException(
+                                    "INVALID_RESPONSE",
+                                    "Profile update returned an empty or invalid response from Firestore.");
+                        }
+                        return fromFirestoreDocument(uid, savedJson);
+                    }
+                    throw translateHttpError("updateUserProfile(" + UserProfile.COLLECTION_USERS + ")",
+                            status, response.body(), "Could not update your profile in Firebase.");
+                })
+                .exceptionally(ex -> {
+                    Throwable cause = unwrapCause(ex);
+                    if (cause instanceof ProfileException pe) {
+                        throw pe;
+                    }
+                    throw translateNetworkException(cause);
+                });
+    }
+
+    /**
      * Retrieves users/{uid} (kept for backwards compatibility).
      */
     public CompletableFuture<UserProfile> fetchUserProfile(String uid, String idToken) {
@@ -210,6 +296,9 @@ public class FirestoreUserService {
         putStringField(fields, "fullName", profile.getFullName());
         putStringField(fields, "email", normalizedEmail);
         putStringField(fields, "mobileNumber", profile.getMobileNumber());
+        putStringField(fields, "address", profile.getAddress() == null ? "" : profile.getAddress().trim());
+        putStringField(fields, "profileImageUrl",
+                profile.getProfileImageUrl() == null ? "" : profile.getProfileImageUrl().trim());
         putStringField(fields, "role", normalizedRole);
         putStringField(fields, "status", normalizedStatus);
         putStringField(fields, "accountStatus", normalizedStatus);
@@ -275,6 +364,8 @@ public class FirestoreUserService {
                 fullName,
                 readStringField(fields, "email"),
                 readStringField(fields, "mobileNumber"),
+                readStringField(fields, "address"),
+                readStringField(fields, "profileImageUrl"),
                 rawRole,
                 rawRole,
                 readStringField(fields, "createdAt"),
@@ -316,7 +407,7 @@ public class FirestoreUserService {
 
     public static ProfileException translateHttpError(
             String operation, int status, String rawBody, String fallbackMsg) {
-        JsonObject errJson = FirebaseAuthService.parseJsonObjectSafely(rawBody);
+        JsonObject errJson = parseErrorJsonObject(rawBody);
         String firestoreStatus = extractFirestoreStatus(errJson);
         String firestoreMessage = extractFirestoreMessage(errJson);
         String safeMessage = sanitizeLogMessage(firestoreMessage);
@@ -355,10 +446,22 @@ public class FirestoreUserService {
                     "UNAUTHENTICATED",
                     "Your authentication token was rejected by Firebase. Please sign in again.");
         }
+        if (status == 429 || "RESOURCE_EXHAUSTED".equalsIgnoreCase(firestoreStatus)) {
+            return new ProfileException(
+                    "QUOTA_EXCEEDED",
+                    "Firebase Firestore daily quota exceeded (HTTP 429). "
+                            + "Please wait for the free-tier quota to reset (or upgrade the plan in Firebase Console), "
+                            + "and reduce 6–8s auto-refresh polling.");
+        }
         if (status == 400 && "FAILED_PRECONDITION".equalsIgnoreCase(firestoreStatus)) {
             return new ProfileException(
                     "CONFIG_ERROR",
                     "Firestore database is not ready or misconfigured in Firebase Console.");
+        }
+        if (!safeMessage.isEmpty()) {
+            return new ProfileException(
+                    "HTTP_" + status,
+                    fallbackMsg + " (HTTP " + status + " - " + firestoreStatus + ": " + safeMessage + ")");
         }
         return new ProfileException("HTTP_" + status, fallbackMsg + " (HTTP " + status + ").");
     }
@@ -385,6 +488,27 @@ public class FirestoreUserService {
         }
         return (lower.contains("the database") && lower.contains("does not exist"))
                 || lower.contains("database not found");
+    }
+
+    /**
+     * Parses Firestore REST error bodies returned either as a JSON object ({ "error": ... })
+     * OR as a single-element JSON array ([{ "error": ... }]) from :runQuery endpoints.
+     */
+    private static JsonObject parseErrorJsonObject(String rawBody) {
+        JsonObject direct = FirebaseAuthService.parseJsonObjectSafely(rawBody);
+        if (direct != null) return direct;
+        if (rawBody == null || rawBody.isBlank()) return null;
+        try {
+            com.google.gson.JsonElement el = com.google.gson.JsonParser.parseString(rawBody.trim());
+            if (el.isJsonArray()) {
+                for (com.google.gson.JsonElement item : el.getAsJsonArray()) {
+                    if (item.isJsonObject() && item.getAsJsonObject().has("error")) {
+                        return item.getAsJsonObject();
+                    }
+                }
+            }
+        } catch (Exception ignored) { }
+        return null;
     }
 
     public static String extractFirestoreMessage(JsonObject errJson) {
