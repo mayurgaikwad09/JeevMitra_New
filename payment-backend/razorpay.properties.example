@@ -1,0 +1,5 @@
+# Copy this file to payment-backend/razorpay.properties (GITIGNORED) and fill in your Test Mode keys.
+# Or export RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET as environment variables.
+# NEVER commit real keys or expose razorpay.key.secret to JavaFX / GitHub!
+razorpay.key.id=rzp_test_YOUR_KEY_ID
+razorpay.key.secret=YOUR_RAZORPAY_KEY_SECRET

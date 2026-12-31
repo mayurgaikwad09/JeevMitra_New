@@ -1,0 +1,16 @@
+# JeevMitra AI Vision Health Assessment Configuration (TEMPLATE)
+# Copy this file to "ai.properties" (which is gitignored) and fill in your key.
+# Alternatively, set environment variables: GEMINI_API_KEY (or OPENAI_API_KEY + AI_PROVIDER=openai).
+# NEVER commit ai.properties or real API keys to version control!
+
+# Supported providers: gemini (default) or openai
+ai.provider=gemini
+
+# Optional model override (defaults: gemini-3.5-flash-lite for gemini, gpt-4o-mini for openai)
+gemini.model=gemini-3.5-flash-lite
+
+# Google Gemini API key (required when ai.provider=gemini)
+gemini.api.key=YOUR_GEMINI_API_KEY
+
+# OpenAI API key (required only when ai.provider=openai)
+# openai.api.key=YOUR_OPENAI_API_KEY

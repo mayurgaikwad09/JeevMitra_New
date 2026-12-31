@@ -1,0 +1,10 @@
+# Local Cloudinary configuration for JeevMitra (unsigned upload preset only).
+# Copy this file to cloudinary.properties (ignored by Git) and fill in your values.
+# NEVER put your Cloudinary API Secret in this desktop JavaFX application.
+#
+# In Cloudinary Console:
+#   Settings -> Upload -> Upload presets -> Add upload preset -> Signing Mode: Unsigned
+cloudinary.cloud.name=YOUR_CLOUD_NAME
+cloudinary.upload.preset=YOUR_UNSIGNED_UPLOAD_PRESET
+# Optional root folder for uploaded images
+cloudinary.folder=jeevmitra
